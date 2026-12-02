@@ -139,6 +139,15 @@ async function rest<T>(path: string, init: RequestInit = {}, auth = false): Prom
     else if (/정원이 다/.test(body)) throw new Error('정원 30명이 다 찼어요');
     else if (/members_pkey|duplicate key/i.test(body) && path.startsWith('members')) throw new Error('이미 들어간 기수예요');
     else if (/guestbook_rate/i.test(body)) throw new Error('1분에 한 번만 쓸 수 있어요');
+    // v3.5 사격장
+    else if (/daily_limit/.test(body)) throw new Error('오늘의 사격은 하루 3번까지예요');
+    else if (/exam_limit/.test(body)) throw new Error('시험은 하루 3번까지예요');
+    else if (/hobong_too_low/.test(body)) throw new Error('특등사수 시험은 3호봉부터예요');
+    else if (/already_passed/.test(body)) throw new Error('이미 합격했어요');
+    else if (/too_fast|implausible|too_many_shots|streak_continues/.test(body)) throw new Error('기록이 이상해서 저장하지 않았어요');
+    else if (/run_expired/.test(body)) throw new Error('30분이 지나 저장할 수 없어요');
+    else if (/run_already_submitted/.test(body)) throw new Error('이미 저장한 판이에요');
+    else if (/PGRST202|Could not find the function/i.test(body)) throw new SaroMissing();
     else if (/column .* does not exist|Could not find the .* column/i.test(body)) hint = ' · 서버 업데이트(SQL)가 필요해요';
     throw new Error(`서버 오류 ${res.status}${hint}`);
   }
@@ -159,7 +168,7 @@ export interface CardExtra { luck?: { exp: number; hit: number; pct: number } | 
 export type NewRun = Omit<RunRow, 'id' | 'user_id' | 'ended_on' | 'created_at'>;
 export class AlreadyError extends Error {}
 
-export interface Profile { id: string; nickname: string; equipped_title: string | null; main_cohort?: string | null; serial?: number | null; nick_changed_at?: string | null; created_at?: string }
+export interface Profile { id: string; nickname: string; equipped_title: string | null; main_cohort?: string | null; serial?: number | null; nick_changed_at?: string | null; created_at?: string; /** v3.5 사격장 */ saro_exam?: boolean; saro_best_range?: number; saro_best_streak?: number }
 
 /** 내 프로필. 로그인 서버(Auth)를 부르지 않는다: 이 기기에 계정이 없으면(처음 온 사람) 그냥 null.
  *  (v3.3.1 전에는 여기서 session()을 불러 방문자마다 익명 계정을 새로 만들어 Auth에 부담이 컸음) */
@@ -392,3 +401,19 @@ export function nicknameProblem(n: string): string | null {
 }
 /** v3.2 사칭 막기 (서버 SQL 2026-11-14_v3.2.sql 과 같은 규칙) */
 const IMPERSONATE = /(개발자|운영자|운영진|운영팀|관리자|인사과장|동우캉|admin|(^|[^a-z])gm($|[^a-z]))/i;
+
+
+// ── v3.5 사격장 (SQL 2026-12-02_v3.5_saro) ──
+/** 서버에 사격장 SQL이 아직 없을 때 */
+export class SaroMissing extends Error { constructor() { super('사격장 서버 준비 중이에요'); } }
+export type SaroMode = 'daily' | 'normal' | 'streak' | 'exam';
+export interface SaroShot { h: 0 | 1; d: number; t: number; T: number; r: number }
+export interface SaroStart { run_id: string; seed: number; attempt: number; limit: number | null }
+export interface SaroResult { hits: number; score: number; avg: number | null; xp_gained: number; is_best: boolean; passed: boolean | null; attempt: number; place: number | null; total: number | null; attempts_left: number | null }
+export interface SaroToday { daily_used: number; daily_best: number | null; exam_used: number; week_streak: number | null }
+export interface SaroRow { rank: number; total: number; user_id: string; nickname: string | null; xp: number | null; exam: boolean; hits: number | null; score: number | null; avg_time: number | null; streak: number | null; attempts: number; is_me: boolean }
+export const saroStart = (mode: SaroMode) => rest<SaroStart>('rpc/saro_start', { method: 'POST', body: JSON.stringify({ p_mode: mode }) }, true);
+export const saroSubmit = (run: string, shots: SaroShot[]) => rest<SaroResult>('rpc/saro_submit', { method: 'POST', body: JSON.stringify({ p_run: run, p_shots: shots }) }, true);
+export const saroToday = () => rest<SaroToday>('rpc/saro_today', { method: 'POST', body: '{}' }, true);
+/** 랭킹: 로그인했으면 내 줄도 함께 (익명 계정을 새로 만들지는 않아요) */
+export const saroBoard = (board: 'daily' | 'streak' | 'weekly', limit = 50) => rest<SaroRow[]>('rpc/saro_board', { method: 'POST', body: JSON.stringify({ p_board: board, p_limit: limit }) }, !!loadSession());
