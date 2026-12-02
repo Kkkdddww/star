@@ -23,6 +23,7 @@ import { insignia } from './insignia';
 import { ribbonRack, ribbonSvg } from './ribbon';
 import { prepareCard, saveCardImage, shareCardImage } from './cardImage';
 import { medalSvg, metalOf } from './medal';
+import { handleRange, rangeLobby, viewRangeBoard, viewRangeResult } from './range';
 import { adSlot, initRewarded, mountAds, rewardedOn, showRewarded } from './ads';
 import { NOTICES, isStandalone, appRow, applySettings, footer, hasNewNotice, hideAppRow, initApp, installApp, reduceMotion, setReduceMotion, settingsState } from './site';
 import { guestPreview, gs, cohortCached, cohortOpen, inviteData, rememberCohort } from './group';
@@ -93,7 +94,8 @@ const persistMeta = () => write(META_KEY, meta);
 
 // ───────── 상태 ─────────
 type Screen = 'medal' | 'lobby' | 'p-intro' | 'p-cands' | 'p-envelope' | 'p-focus' | 'p-school' | 'p-grad' | 'p-commission'
-  | 'home' | 'desk' | 'progress' | 'result' | 'promotion' | 'promo-ceremony' | 'wish' | 'order' | 'policy' | 'assign-ceremony' | 'ending';
+  | 'home' | 'desk' | 'progress' | 'result' | 'promotion' | 'promo-ceremony' | 'wish' | 'order' | 'policy' | 'assign-ceremony' | 'ending'
+  | 'range-result' | 'range-board';
 type Tab = 'home' | 'record' | 'cohort' | 'dex';
 type Sheet = null | 'focus' | 'retire' | 'reset' | 'ad' | 'title' | 'post' | 'race';
 
@@ -346,6 +348,9 @@ function freeDoc(live: GameState | null): string {
 /** 홈 화면 앱에만: 새로고침 (브라우저에는 자체 새로고침이 있어서 안 보임). 진행은 기기에 저장돼 있어 그대로 */
 const reloadBtn = () => (isStandalone() ? `<button class="iconbtn" data-act="app-reload" aria-label="새로고침">${icon('refresh', 20)}</button>` : '');
 
+/** v3.5 로비 맨 위 전환: 커리어 · 사격장 */
+let lobbySec: 'career' | 'saro' = (() => { try { return localStorage.getItem('malttuk-lobby-sec') === 'saro' ? 'saro' : 'career'; } catch { return 'career'; } })();
+
 function viewLobby(): string {
   const free = peek('free')?.game ?? null;
   const live = free && !free.ended ? free : null;
@@ -362,7 +367,7 @@ function viewLobby(): string {
   const fSub = live ? `<span class="todo">진행 중</span> · ${live.me.rank}` : '명예의 전당';
   const tile = (t: LobbyTab, ic: string, kind: string, name: string, sub: string) => `<button class="tile ${tab === t ? 'on' : ''}" data-act="lobby-tab" data-v="${t}"><span class="ic">${icon(ic, 13)} ${kind}</span><b>${name}</b><span class="s">${sub}</span></button>`;
   const play = k.st === 'playing' ? { act: 'contest-go', label: `이어서 하기 · ${kg!.me.rank}` } : k.st === 'ended' ? { act: 'contest-go', label: '결과 올리기' } : k.st === 'uploaded' ? { act: 'contest-go', label: '이번 주 기록 보기' } : { act: 'contest-go', label: '이번 주 출전' };
-  const primary = lobbyPrimary();
+  const primary = lobbySec === 'saro' ? null : lobbyPrimary();
   return `
   <div class="page">
     <header class="top lobbyhd"><span class="t">말뚝</span><span class="sp"></span>
@@ -374,12 +379,13 @@ function viewLobby(): string {
     <main class="stack" style="padding-bottom:calc(${primary ? 120 : 32}px + env(safe-area-inset-bottom))">
       ${meCard(best)}
       ${loginRow()}
-      <div class="tiles">
+      <div class="seg" style="margin:12px 12px 0"><button class="${lobbySec === 'career' ? 'on' : ''}" data-act="lobby-sec" data-v="career">커리어</button><button class="${lobbySec === 'saro' ? 'on' : ''}" data-act="lobby-sec" data-v="saro">사격장</button></div>
+      ${lobbySec === 'saro' ? rangeLobby() : `<div class="tiles">
         ${tile('d', 'calendar', '매일', '오늘의 기수', dSub)}
         ${tile('c', 'people', '매주', '대항전', cSub)}
         ${tile('f', 'swap', '언제나', '자유 플레이', fSub)}
       </div>
-      ${tab === 'd' ? dailyDoc() : tab === 'c' ? contestDoc(play) : freeDoc(live)}
+      ${tab === 'd' ? dailyDoc() : tab === 'c' ? contestDoc(play) : freeDoc(live)}`}
       ${appRow()}
       ${hasNewNotice() ? `<a class="newnote" href="#/notice"><span class="nb">NEW</span><span><b>패치노트 v${NOTICES[0].id}</b><span>${NOTICES[0].title}</span></span>${icon('chev')}</a>` : ''}
       <div style="margin:12px 12px 0">${adSlot('lobby')}</div>
@@ -775,6 +781,7 @@ function viewDex(g: GameState | null): string {
   }).join('');
   return `
   <section class="doc"><div class="hd"><span>약장 도감</span><em>${RIBBONS.filter((r) => (meta.ribbons[r.id] ?? []).length || now.some((e) => e.id === r.id)).length} / ${RIBBONS.length}</em></div><div class="bd"><div class="dex">${cells}</div><p class="faint" style="margin-top:10px">약장은 판을 넘어 쌓여요. 이름은 모두 게임 전용이에요.</p></div></section>
+  ${(() => { const pr = load('profile', getProfile); const got = pr.state === 'ok' && !!pr.data?.saro_exam; return `<section class="doc"><div class="hd"><span>사격 휘장</span><em>사격장</em></div><div class="bd" style="padding-top:2px;padding-bottom:2px"><div class="row"><div class="mark ${got ? '' : 'gray'}">${icon('target')}</div><div class="g"><b>${got ? '명사수 휘장' : '???'}</b><span>사격장 특등사수 시험 합격 (20발 중 18발 · 평균 4초 이내)</span></div>${got ? '<span class="chip">획득</span>' : ''}</div></div></section>`; })()}
   <section class="doc"><div class="hd"><span>칭호</span><em>복무 카드에 달려요</em></div><div class="bd" style="padding-top:2px;padding-bottom:2px">${titles}</div></section>`;
 }
 
@@ -1536,6 +1543,8 @@ function renderScreen() {
   const g = save?.game ?? null;
   const sc = ui.screen;
   if (sc === 'lobby') { root.innerHTML = viewLobby(); return; }
+  if (sc === 'range-result') { root.innerHTML = viewRangeResult(); return; }
+  if (sc === 'range-board') { root.innerHTML = viewRangeBoard(); return; }
   if (sc === 'medal') { if (ui.medals.length) { root.innerHTML = viewMedal(); return; } ui.screen = 'home'; }
   if (sc.startsWith('p-') && sc !== 'p-commission') {
     if (!ui.pro) ui.pro = newPrologue();
@@ -1658,7 +1667,9 @@ root.addEventListener('click', (e) => {
   cs.name = val('tname') ?? cs.name; cs.motto = val('tmotto') ?? cs.motto;
   const g = save?.game ?? null;
   const p = ui.pro;
+  if (act.startsWith('rg-') && handleRange(act, v, { render, go: (s) => go(s), toast })) return;
   switch (act) {
+    case 'lobby-sec': lobbySec = v === 'saro' ? 'saro' : 'career'; try { localStorage.setItem('malttuk-lobby-sec', lobbySec); } catch { /* 무시 */ } render(); break;
     // 프롤로그
     case 'p-apply': go('p-cands'); break;
     case 'p-back-intro': go('p-intro'); break;
