@@ -24,7 +24,7 @@ export const PROMOTION: Partial<Record<Rank, { cumulative: number; tries: number
 /** 필수 보직: 이 계급에서 다음 계급 심사를 받으려면 반드시 거쳐야 하는 보직 (하나라도) */
 export const REQUIRED_BILLET: Partial<Record<Rank, { ids: string[]; label: string; forceAt: number | null }>> = {
   대위: { ids: REQUIRED_IDS.대위!, label: '중대장급', forceAt: 4 },
-  중령: { ids: REQUIRED_IDS.중령!, label: '대대장급', forceAt: null },
+  중령: { ids: REQUIRED_IDS.중령!, label: '대대장급', forceAt: 3 },   // v3.5.1 4년차 인사까지 못 했으면 우선 배정 (정원 묶음에서 밀려 심사를 못 받던 문제)
   대령: { ids: REQUIRED_IDS.대령!, label: '연대·여단장급 또는 정책부서 과장', forceAt: null },
 };
 /** 인사에서 필수 보직을 아직 안 한 사람이 그 보직을 지원하면 받는 가점 */

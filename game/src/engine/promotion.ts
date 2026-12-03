@@ -55,7 +55,8 @@ export function forecast(me: Officer, cohort: Officer[]): Forecast | null {
   const g = globalThis as { __VM_ADD?: number; __VM?: Partial<Record<Rank, number>> };
   const base = g.__VM?.[rank] ?? VIRTUAL_MEAN[rank];
   const nv = base === undefined ? 0 : Math.max(0, REVIEW_POOL - due.length);
-  for (let i = 0; i < nv; i++) scores.push(base! + (g.__VM_ADD ?? 0) - 9 + (18 * (i + 0.5)) / nv);
+  const sp = (globalThis as { __VSPREAD?: number }).__VSPREAD ?? VIRTUAL_SPREAD;
+  for (let i = 0; i < nv; i++) scores.push(base! + (g.__VM_ADD ?? 0) - sp + (2 * sp * (i + 0.5)) / nv);
   scores.sort((a, b) => b - a);
   const slots = Math.max(1, Math.round(yearlyRate(rank) * scores.length));
   const cut = Math.round(scores[Math.min(slots, scores.length) - 1] * 10) / 10;
@@ -137,7 +138,9 @@ export const REVIEW_POOL = 10;
 //         장성 단계는 공식 변화(−2.4)만큼 내리고, 중장은 대장 비율을 올리려고 1.5 더 내림
 // v3.3.9: 실제 기록 준장+ 17%(목표 8%) → 대령 +1.3. 장성 경력 만점 규칙으로 장성 점수가 약 +6 → 준장 · 소장 +6, 중장은 대장 비율을 올리려고 +4만
 // v3.4: 병과 9개 · 보직 80여 개로 핵심 경력 · 궁합이 흔해져서 중령 · 대령을 올림. 목표(사람) 준장+ 15% · 중장+ 1% · 대장 0.5% → 봇 mix best 준장+ 약 2.6%
-const VIRTUAL_MEAN: Partial<Record<Rank, number>> = { 중령: 87, 대령: 79.2, 준장: 80.4, 소장: 81.1, 중장: 77.6 };
+/** v3.5.1 다른 기수(가상) 점수 폭 ±. ±9는 정원이 적을 때 커트라인이 90점대로 튀어서 줄임 */
+export const VIRTUAL_SPREAD = 5;
+const VIRTUAL_MEAN: Partial<Record<Rank, number>> = { 중령: 85.7, 대령: 81.3, 준장: 80.4, 소장: 81.1, 중장: 77.6 };
 
 export function runReview(rank: Rank, officers: Officer[], rng: Rng): ReviewOutcome | null {
   if (!PROMOTION[rank]) return null;
@@ -150,7 +153,8 @@ export function runReview(rank: Rank, officers: Officer[], rng: Rng): ReviewOutc
   const g = globalThis as { __VM_ADD?: number; __VM?: Partial<Record<Rank, number>> };
   const base = g.__VM?.[rank] ?? VIRTUAL_MEAN[rank];
   const mean = base === undefined ? undefined : base + (g.__VM_ADD ?? 0);
-  const virtual = mean === undefined ? [] : Array.from({ length: Math.max(0, REVIEW_POOL - scored.length) }, () => Math.round((mean + rng.int(-9, 9) + rng.next()) * 10) / 10);
+  const sp = (globalThis as { __VSPREAD?: number }).__VSPREAD ?? VIRTUAL_SPREAD;
+  const virtual = mean === undefined ? [] : Array.from({ length: Math.max(0, REVIEW_POOL - scored.length) }, () => Math.round((mean + rng.int(-sp, sp) + rng.next()) * 10) / 10);
   const pool = [...scored.map((c) => ({ id: c.o.id as string | null, score: c.score })), ...virtual.map((v) => ({ id: null, score: v }))].sort((a, b) => b.score - a.score);
   const n = Math.min(pool.length, stochasticRound(yearlyRate(rank) * pool.length, rng));
   const selected = pool.slice(0, n);

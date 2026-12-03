@@ -117,6 +117,7 @@ export function runPersonnel(everyone: Officer[], myWishes: [string, string] | n
     }
     const total = cands.length;
     const left = new Map(billets.map((b) => [poolKey(b), quotaOf(b, total, cardOf(seed, year, b.id, rank))]));
+    const poolQuota = new Map(left);
     const applicants = new Map(billets.map((b) => [b.id, cands.filter((c) => c.wishes[0] === b.id).length]));
     cands.sort((a, b) => b.score - a.score || rng.next() - 0.5);
     for (const c of cands) {
@@ -157,8 +158,9 @@ export function runPersonnel(everyone: Officer[], myWishes: [string, string] | n
       if (c.o.id === 'me' && mine) Object.assign(mine, { unit: c.o.term?.unit, boss: c.o.term?.boss });
       if (c.o.id === 'me' && mine && CMD_RANKS.includes(rank) && asg(c.wishes[0]).kind === '지휘') {
         const w = asg(c.wishes[0]);
-        const rivals = cands.filter((x) => x.wishes[0] === w.id);
-        mine.cmd = { name: w.name, applicants: rivals.length, quota: quotaOf(w, total, cardOf(seed, year, w.id, rank)), place: rivals.indexOf(c) + 1, selected: got === w.id };
+        // v3.5.1 병과 전용 자리는 같은 계급 · 종류끼리 정원을 같이 써요 → 그 묶음 전체 지원자와 정원으로 보여 줘요
+        const rivals = cands.filter((x) => poolKey(asg(x.wishes[0])) === poolKey(w));
+        mine.cmd = { name: w.corps ? `${w.name} 등 ${w.kind} 자리` : w.name, applicants: rivals.length, quota: poolQuota.get(poolKey(w)) ?? null, place: rivals.indexOf(c) + 1, selected: got === w.id };
       }
     }
   }
