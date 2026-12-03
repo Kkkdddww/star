@@ -34,28 +34,44 @@ import { randomRibbon, teamRibbon } from './teamRibbon';
 import { AlreadyError, kickMember, hideGuest, replyGuest, myStatsCached, unstash, consumeAuthReturn, deleteAccount, linkProvider, loginInfo, logout, myId, signInProvider, statsOf, type Provider, createCohort, createTeam, dailyCount, dailyRanking, getCohort, getProfile, joinTeam, leaveTeam, memberCounts, nicknameProblem, publicTeams, reportGuest, saveProfile, saveRun, seasonRanking, setMainTeam, textProblem, today, updateTeam, writeGuest, type RunRow } from '../net/api';
 
 // ───────── 저장 ─────────
-interface Save { game: GameState; focus: [StatKey, StatKey]; potentialSeen: string | null; metaApplied: boolean; log?: unknown[]; runId?: string | null; tpSeen?: string[]; tpLast?: number }
+interface Save { /** v3.5.4 저장 형식 버전 (없으면 1) */ v?: number; game: GameState; focus: [StatKey, StatKey]; potentialSeen: string | null; metaApplied: boolean; log?: unknown[]; runId?: string | null; tpSeen?: string[]; tpLast?: number }
 interface Meta { cleared: boolean; ribbons: Record<string, number[]>; titles: string[]; equipped: string | null; runs: number; bestRank?: number }
 const KEY = 'sowi-to-star-v2';
 const META_KEY = 'sowi-to-star-meta-v2';
 function read<T>(k: string): T | null { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : null; } catch { return null; } }
 function write(k: string, v: unknown) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } }
-let save: Save | null = read<Save>(KEY);
+/** v3.5.4 저장 버전과 옮기기 (save-systems): 옛 저장을 말없이 버리지 않고 한 단계씩 옮긴다. 옮길 수 없으면 백업을 남기고 알린다 */
+const SAVE_V = 2;
+let saveDropped = false;
+function migrate(raw: Save | null, key: string): Save | null {
+  if (!raw) return null;
+  let s = raw;
+  const v = s.v ?? 1;
+  // v1 → v2: 형식은 같고 버전 표시만 추가 (앞으로 칸을 바꾸면 여기에 단계를 더한다)
+  if (v < 2) s = { ...s, v: 2 };
+  if (!s.game?.me?.log) {
+    try { localStorage.setItem(`${key}-bak`, JSON.stringify(raw)); } catch { /* 무시 */ }
+    saveDropped = true;
+    return null;
+  }
+  return s;
+}
+const readSave = (key: string) => migrate(read<Save>(key), key);
+let save: Save | null = readSave(KEY);
 { const OLD: Record<string, string> = { 수: '탁월', 우: '우수', 미: '보통', 양: '미흡' };
   for (const h of (save?.game?.history ?? []) as { grade: string }[]) if (OLD[h.grade]) h.grade = OLD[h.grade]; }
-if (save && !save.game?.me?.log) save = null; // 이전 버전 저장은 버린다
 const meta: Meta = { cleared: false, ribbons: {}, titles: [], equipped: null, runs: 0, ...(read<Meta>(META_KEY) ?? {}) };
 // 저장 칸 두 개: 자유 플레이 / 오늘의 기수 (서로 덮어쓰지 않는다)
 type Slot = 'free' | 'daily' | 'cohort' | 'contest';
 const SLOT_KEY: Record<Slot, string> = { free: KEY, daily: 'malttuk-daily-v1', cohort: 'malttuk-cohort-v1', contest: 'malttuk-contest-v1' };
 let slot: Slot = 'free';
-const persist = () => write(SLOT_KEY[slot], save);
-const peek = (sl: Slot): Save | null => (sl === slot ? save : read<Save>(SLOT_KEY[sl]));
+const persist = () => write(SLOT_KEY[slot], save ? { ...save, v: SAVE_V } : save);
+const peek = (sl: Slot): Save | null => (sl === slot ? save : readSave(SLOT_KEY[sl]));
 function useSlot(sl: Slot) {
   if (slot === sl) return;
   persist();
   slot = sl;
-  save = read<Save>(SLOT_KEY[sl]);
+  save = readSave(SLOT_KEY[sl]);
   ui.upload = { nick: '', msg: '', busy: false, loaded: false, fails: 0, fixed: null, sugg: [] };
   ui.report = null; ui.queue = []; ui.tab = 'home';
 }
@@ -1085,8 +1101,9 @@ function viewPromotion(r: YearReport): string {
   const parts = ([['평정', w.eval, p.breakdown.eval], ['경력', w.career, p.breakdown.career], ['공적', p.breakdown.merit === undefined ? 0 : w.merit, p.breakdown.merit ?? 0], ['교육', w.edu, p.breakdown.edu], ['전투', w.combat, p.breakdown.combat], ['균형', w.balance, p.breakdown.balance]] as [string, number, number][]).filter((x) => x[1] > 0);
   const peers = [...p.peers].sort((a, b) => b.score - a.score).slice(0, 6);
   return `
-  <div class="page"><div class="pad tight">
+  <div class="page" data-act="promo-skip"><div class="pad tight">
     ${nameList}
+    <p class="faint" style="text-align:center;margin-top:6px">화면을 누르면 바로 볼 수 있어요</p>
     <div class="paper rise" style="animation-delay:${(tEnd + 0.5).toFixed(2)}s">
       <div class="phead"><div><p class="title">진급 심사 결과</p>
       <p class="no">${r.year}년 ${p.to} 진급 · ${p.attempt}차 심사</p></div><div class="stamp pop ${p.selected ? 'olive' : ''}" style="animation-delay:${(tEnd + 1).toFixed(2)}s"><b style="font-size:22px">${p.selected ? '선발' : '낙천'}</b><i>${p.score.toFixed(1)}점</i></div></div>
@@ -2034,6 +2051,7 @@ root.addEventListener('click', (e) => {
       go('order');
       break;
     }
+    case 'promo-skip': el.classList.add('skipfx'); break;
     case 'promo-open': ui.promoOpen = true; render(); window.scrollTo(0, 0); break;
     case 'order-open': ui.orderOpen = true; render(); window.scrollTo(0, 0); break;
     case 'policy': ui.policy = v as Policy; render(); break;
@@ -2046,6 +2064,7 @@ initRewarded();
 prefillGuest();
 applySettings();
 initApp(() => render());
+if (saveDropped) setTimeout(() => toast('예전 형식의 진행 중인 판은 이어갈 수 없어서 따로 보관했어요'), 600);
 // v3.3 로그인 화면에서 돌아왔으면 토큰 저장
 const authBack = consumeAuthReturn();
 // v3.5.2 인사과 소식: 다시 온 사람에게 로비에서 한 번 띄워요. 처음 온 사람은 조용히 '본 것'으로
