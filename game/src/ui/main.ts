@@ -304,7 +304,7 @@ function meCard(best: number): string {
   if (st?.state === 'ok' && st.data) best = Math.max(best, st.data.best_rank);
   const lv = hb ?? { level: 1, into: 0, need: 200 };
   return `<a class="pf" href="${needNick ? '#/login' : '#/p/me'}"><span class="pfrow">${insignia(best < 0 ? '소위' : RANKS[best], 26, false)}<span class="g"><b>${esc(name)}</b>${main ? `<span class="ttag">${teamRibbon(main.cohorts.ribbon, 22, null)}</span>` : ''}<span class="s">${best < 0 ? '아직 임관 전' : `최고 ${RANKS[best]}`} · ${runs}판${main ? ` · ${main.cohorts.no ?? '-'}기 ${esc(main.cohorts.name)}` : ''}</span></span>
-    <span class="hbx"><b>${lv.level}<small>호봉</small></b><span>${hb ? `다음까지 ${lv.need - lv.into}` : '첫 판을 올리면 시작'}</span></span></span>
+    <span class="hbx" data-act="route-hobong" role="button" aria-label="호봉 순위"><b>${lv.level}<small>호봉</small></b><span>${hb ? `순위 보기 ›` : '첫 판을 올리면 시작'}</span></span></span>
     <span class="xpbar"><i style="width:${Math.round((lv.into / lv.need) * 100)}%"></i></span></a>`;
 }
 
@@ -1658,6 +1658,7 @@ root.addEventListener('click', (e) => {
   if (!el || (el as HTMLButtonElement).disabled) return;
   const act = el.dataset.act!;
   const v = el.dataset.v ?? '';
+  if (act === 'route-hobong') { e.preventDefault(); location.hash = '#/hobong'; return; }
   const nmEl = document.getElementById('nm') as HTMLInputElement | null;
   if (nmEl && ui.pro) ui.pro.name = nmEl.value;
   const upEl = document.getElementById('upnick') as HTMLInputElement | null;

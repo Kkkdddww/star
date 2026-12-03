@@ -68,11 +68,12 @@ export function cardFromRow(r: RunRow): CardData {
 
 // ── 라우팅·데이터 ──
 export type Route = { name: 'card'; id: string } | { name: 'rank' } | { name: 'gallery' } | { name: 'group'; code: string | null } | { name: 'guestbook' } | { name: 'site'; page: SitePage }
-  | { name: 'contest' } | { name: 'team-form' } | { name: 'award'; code: string; week: string } | { name: 'person'; id: string } | { name: 'login' } | null;
+  | { name: 'contest' } | { name: 'team-form' } | { name: 'award'; code: string; week: string } | { name: 'person'; id: string } | { name: 'login' } | { name: 'hobong' } | null;
 export function routeOf(hash: string): Route {
   const m = hash.match(/^#\/card\/([\w-]+)/);
   if (m) return { name: 'card', id: m[1] };
   if (hash.startsWith('#/rank')) return { name: 'rank' };
+  if (hash.startsWith('#/hobong')) return { name: 'hobong' };
   const aw = hash.match(/^#\/award\/([A-Za-z0-9]{6})\/(\d{4}-\d{2}-\d{2})/);
   if (aw) return { name: 'award', code: aw[1].toUpperCase(), week: aw[2] };
   if (hash.startsWith('#/contest/new')) return { name: 'team-form' };
@@ -107,7 +108,7 @@ export function load<T>(key: string, f: () => Promise<T>): Load<T> {
 export function invalidate(prefix = '') { for (const k of [...cache.keys()]) if (k.startsWith(prefix)) cache.delete(k); }
 
 export let lastCard: CardData | null = null;
-export const rk = { tab: 'top' as 'daily' | 'hq' | 'top' | 'hobong' | 'mine', day: 0, origin: null as string | null, nick: '', nickMsg: '' };
+export const rk = { tab: 'top' as 'daily' | 'hq' | 'top' | 'mine', day: 0, origin: null as string | null, nick: '', nickMsg: '' };
 
 export const loadingBox = '<div class="doc"><div class="bd" style="padding-top:22px"><p class="sub">불러오는 중이에요…</p></div></div>';
 export const errorBox = (m: string) => `<div class="doc"><div class="bd" style="padding-top:22px"><p class="sub">${esc(m)}</p><p class="faint" style="margin-top:6px">인터넷 연결을 확인하고 다시 열어 주세요.</p></div></div>`;
@@ -143,10 +144,9 @@ function viewRank(): string {
   if (rk.tab !== 'top' && rk.day < 0) rk.day = 0;
   const season = rk.day === -1 ? 2 : rk.day === -2 ? 1 : null;
   const date = today(Math.max(0, rk.day));
-  const tabs = `<div class="seg">${([['daily', '오늘'], ['top', '명예의 전당'], ['hq', '사령부'], ['hobong', '호봉'], ['mine', '내 기록']] as const).map(([k, l]) => `<button class="${rk.tab === k ? 'on' : ''}" data-act="rank-tab" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const tabs = `<div class="seg">${([['daily', '오늘의 기수'], ['top', '명예의 전당'], ['hq', '사령부'], ['mine', '나의 기록']] as const).map(([k, l]) => `<button class="${rk.tab === k ? 'on' : ''}" data-act="rank-tab" data-v="${k}">${l}</button>`).join('')}</div>`;
   let body = '';
   if (rk.tab === 'mine') body = viewMine();
-  else if (rk.tab === 'hobong') body = viewHobong();
   else {
     const days = Array.from({ length: 7 }, (_, i) => i);
     const seasonOpts = rk.tab === 'top' ? `<option value="-1" ${rk.day === -1 ? 'selected' : ''}>시즌 2 전체 · ${SEASON2_FROM.slice(5).replace('-', '.')}~</option><option value="-2" ${rk.day === -2 ? 'selected' : ''}>시즌 1 전체 · 보관</option>` : '';
@@ -174,7 +174,7 @@ function viewRank(): string {
     body = `${ctrl}${chips}${note}${list}`;
   }
   return `<div class="page">${header('랭킹')}<main class="pad tight" style="padding-top:8px">
-    <p class="sub" style="margin:0 4px 12px">${rk.tab === 'hobong' ? '커리어 · 사격장에서 쌓은 경험치 순 · 판정과는 상관없어요' : rk.tab === 'daily' ? '같은 날 같은 출발선 · 최종 계급 → 명예 점수 → 복무 기간 짧은 순' : '자유 플레이 · 최종 계급 → 명예 점수 → 복무 기간 짧은 순'}</p>
+    <p class="sub" style="margin:0 4px 12px">${rk.tab === 'daily' ? '같은 날 같은 출발선 · 최종 계급 → 명예 점수 → 복무 기간 짧은 순' : '자유 플레이 · 최종 계급 → 명예 점수 → 복무 기간 짧은 순'}</p>
     ${tabs}${body}</main>
     <div class="bar"><button class="btn" data-act="route-home">게임으로</button></div></div>`;
 }
@@ -269,6 +269,7 @@ export function viewRoute(r: NonNullable<Route>): string {
   if (r.name === 'contest') return viewContest();
   if (r.name === 'person') return viewPerson(r.id);
   if (r.name === 'login') return viewLogin();
+  if (r.name === 'hobong') return `<div class="page">${header('호봉 순위')}<main class="pad tight" style="padding-top:8px"><p class="sub" style="margin:0 4px 12px">커리어 · 사격장에서 쌓은 경험치 순이에요. 진급 판정과는 상관없어요</p>${viewHobong()}</main><div class="bar"><button class="btn" data-act="route-home">게임으로</button></div></div>`;
   if (r.name === 'team-form') return viewTeamForm();
   if (r.name === 'award') { const c = load(`grp:${r.code}`, () => getCohort(r.code)); return viewAward(r.code, r.week, c.state === 'ok' ? c.data : null); }
   return viewRank();
