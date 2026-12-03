@@ -5,6 +5,8 @@ import { saroGrade, seededZero } from '../saro/util';
 import { cleanNick } from '../data/banned';
 import { myId, saroBoard, saroStart, saroSubmit, saroToday, SaroMissing, type SaroMode, type SaroResult, type SaroRow } from '../net/api';
 import { invalidate, load, refresh } from './social';
+import { nameOf, teamTag } from './contest';
+import { hobongOf } from '../engine/hobong';
 import { track } from '../net/analytics';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -30,11 +32,14 @@ let engine: ReturnType<typeof createEngine> | null = null;
 
 // ── 로비 ──
 const missing = (e: { state: string; msg?: string }) => e.state === 'error' && /준비 중/.test(e.msg ?? '');
-const nick = (r: SaroRow) => esc(cleanNick(r.nickname ?? '') || '익명 사수');
 function boardRow(r: SaroRow, streak: boolean): string {
-  const v = streak ? `${r.streak ?? 0}연속` : saroGrade(r.hits ?? 0).replace('특등', '특등');
+  const v = streak ? `${r.streak ?? 0}연속` : saroGrade(r.hits ?? 0);
   const sub = streak ? `이번 주 ${r.attempts}판` : `${r.hits}/20 · 평균 ${r.avg_time ? r.avg_time.toFixed(1) : '-'}초`;
-  return `<div class="rrow ${r.is_me ? 'me' : ''}"><span class="no">${r.rank}</span><span class="g"><b>${nick(r)}${r.exam ? ' <span class="chip">명사수</span>' : ''}${r.is_me ? ' <span class="chip on">나</span>' : ''}</b><span>${sub}</span></span><span class="rv">${v}</span></div>`;
+  // v3.5.3 커리어 순위처럼: 누르면 인사기록카드, 이름 옆 기수 약장 · 호봉
+  const hb = r.xp && r.xp > 0 ? `<span class="hbt">${hobongOf(r.xp).level}호봉</span>` : '';
+  const name = r.nickname ? esc(nameOf(r.user_id, cleanNick(r.nickname))) : '익명 사수';
+  const inner = `<span class="no">${r.rank}</span><span class="g"><b>${name}${hb}${r.nickname ? teamTag(r.user_id) : ''}${r.exam ? ' <span class="chip">명사수</span>' : ''}${r.is_me ? ' <span class="chip on">나</span>' : ''}</b><span>${sub}</span></span><span class="rv">${v}</span>`;
+  return r.nickname ? `<button class="rrow ${r.is_me ? 'me' : ''}" data-act="open-person" data-v="${r.user_id}">${inner}</button>` : `<div class="rrow ${r.is_me ? 'me' : ''}">${inner}</div>`;
 }
 function top3(board: 'daily' | 'streak' | 'weekly'): { html: string; total: number | null } {
   const st = load(`saro:board:${board}:3`, () => saroBoard(board, 3));
