@@ -108,17 +108,17 @@ begin
          count(*) filter (where (e->>'h')::int = 1 and (
               (e->>'d')::int not in (100, 150, 200, 250)
            or (e->>'T')::real not between 3.4 and 8.6
-           or (e->>'t')::real > (e->>'T')::real + 0.05
+           or (e->>'t')::real > (e->>'T')::real + 0.6
            or (e->>'r')::real < 0))
     into v_n, v_hits, v_score, v_avg, v_min_t, v_bad
     from jsonb_array_elements(p_shots) e;
 
   -- 말이 안 되는 기록은 받지 않아요
   if v_bad > 0 then raise exception 'implausible_shot'; end if;
-  if v_hits > 0 and v_min_t < 0.25 then raise exception 'implausible_reaction'; end if;
+  if v_hits > 0 and v_min_t < 0.11 then raise exception 'implausible_reaction'; end if;
   if r.mode in ('daily', 'normal', 'exam') then
     if v_n > 20 then raise exception 'too_many_shots'; end if;
-    if elapsed < 25 then raise exception 'too_fast'; end if;             -- 표적 10번이 오르내리는 데만 25초가 넘어요
+    if elapsed < 12 then raise exception 'too_fast'; end if;             -- v3.5.3: 25초 → 12초 (20발을 빨리 다 쏘면 일찍 끝남)
   else
     select min(o) into v_first_miss from jsonb_array_elements(p_shots) with ordinality as x(e, o) where (e->>'h')::int = 0;
     if v_first_miss is not null and v_first_miss < v_n then raise exception 'streak_continues_after_miss'; end if;

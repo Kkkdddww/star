@@ -144,7 +144,11 @@ async function rest<T>(path: string, init: RequestInit = {}, auth = false): Prom
     else if (/exam_limit/.test(body)) throw new Error('시험은 하루 3번까지예요');
     else if (/hobong_too_low/.test(body)) throw new Error('특등사수 시험은 3호봉부터예요');
     else if (/already_passed/.test(body)) throw new Error('이미 합격했어요');
-    else if (/too_fast|implausible|too_many_shots|streak_continues/.test(body)) throw new Error('기록이 이상해서 저장하지 않았어요');
+    else if (/implausible_reaction/.test(body)) throw new Error('표적이 뜨자마자(0.1초 안) 맞힌 탄이 있어 저장하지 않았어요');
+    else if (/implausible_shot/.test(body)) throw new Error('표적 노출 시간이 끝난 뒤 맞힌 탄이 있어 저장하지 않았어요');
+    else if (/too_fast/.test(body)) throw new Error('너무 빨리 끝난 판이라 저장하지 않았어요');
+    else if (/too_many_shots/.test(body)) throw new Error('20발보다 많이 쏜 기록이라 저장하지 않았어요');
+    else if (/streak_continues/.test(body)) throw new Error('빗나간 뒤에도 이어진 연속사격 기록이라 저장하지 않았어요');
     else if (/run_expired/.test(body)) throw new Error('30분이 지나 저장할 수 없어요');
     else if (/run_already_submitted/.test(body)) throw new Error('이미 저장한 판이에요');
     else if (/PGRST202|Could not find the function/i.test(body)) throw new SaroMissing();
