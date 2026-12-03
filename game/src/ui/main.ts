@@ -25,7 +25,7 @@ import { prepareCard, saveCardImage, shareCardImage } from './cardImage';
 import { medalSvg, metalOf } from './medal';
 import { handleRange, rangeLobby, viewRangeBoard, viewRangeResult } from './range';
 import { adSlot, initRewarded, mountAds, rewardedOn, showRewarded } from './ads';
-import { NOTICES, isStandalone, appRow, applySettings, footer, hasNewNotice, hideAppRow, initApp, installApp, reduceMotion, setReduceMotion, settingsState } from './site';
+import { NOTICES, unseenNotices, noticeSeenBefore, markNoticeSeen, isStandalone, appRow, applySettings, footer, hasNewNotice, hideAppRow, initApp, installApp, reduceMotion, setReduceMotion, settingsState } from './site';
 import { guestPreview, gs, cohortCached, cohortOpen, inviteData, rememberCohort } from './group';
 import { cardHtml, dailyResult, invalidate, invalidateDaily, lastCard, load, rk, routeOf, rowHtml, saveNickname, setRerender, viewRoute, type CardData } from './social';
 import { loginState } from './login';
@@ -97,7 +97,7 @@ type Screen = 'medal' | 'lobby' | 'p-intro' | 'p-cands' | 'p-envelope' | 'p-focu
   | 'home' | 'desk' | 'progress' | 'result' | 'promotion' | 'promo-ceremony' | 'wish' | 'order' | 'policy' | 'assign-ceremony' | 'ending'
   | 'range-result' | 'range-board';
 type Tab = 'home' | 'record' | 'cohort' | 'dex';
-type Sheet = null | 'focus' | 'retire' | 'reset' | 'ad' | 'title' | 'post' | 'race';
+type Sheet = null | 'focus' | 'retire' | 'reset' | 'ad' | 'title' | 'post' | 'race' | 'news';
 
 interface Prologue {
   name: string; origin: Origin; potential: Potential; seed: number;
@@ -350,6 +350,21 @@ const reloadBtn = () => (isStandalone() ? `<button class="iconbtn" data-act="app
 
 /** v3.5 로비 맨 위 전환: 커리어 · 사격장 */
 let lobbySec: 'career' | 'saro' = (() => { try { return localStorage.getItem('malttuk-lobby-sec') === 'saro' ? 'saro' : 'career'; } catch { return 'career'; } })();
+
+/** v3.5.2 인사과 소식: 마지막으로 본 뒤 바뀐 것 (돌아온 사람에게 특히) */
+function newsSheet(): string {
+  const list = unseenNotices();
+  if (!list.length) return '<p class="sub">새 소식이 없어요</p><button class="btn" data-act="news-ok">확인</button>';
+  const saro = list.some((n) => n.id === '3.5');
+  const plain = (h: string) => h.replace(/<[^>]+>/g, '');
+  const card = (n: (typeof NOTICES)[number]) => `<details class="ncard"><summary><span class="nt"><b>${n.title}</b><em>v${n.id} · ${n.date.slice(5).replace('.', '/')}</em></span><span class="ns">${plain(n.items[0])}</span></summary><ul>${n.items.map((x) => `<li>${x}</li>`).join('')}</ul></details>`;
+  return `<div class="news"><p class="kicker">인사과 소식 · ${NOTICES[0].date}</p>
+    <h3 class="h2" style="margin-top:4px">${list.length > 1 ? `그동안 바뀐 게 ${list.length}가지 있어요` : list[0].title}</h3>
+    ${saro ? `<div class="npromo"><span class="chip on">새로 열림</span><b>사격장</b><p>영점 잡고 표적 20발. 오늘의 사격은 하루 3번, 모두 같은 조건으로 겨뤄요. 18발이면 특등사수</p><button class="btn" data-act="news-saro">사격장 가 보기</button></div>` : ''}
+    ${list.map(card).join('')}
+    <p class="faint" style="margin-top:8px">카드를 누르면 자세히 보여요</p>
+    <div class="two" style="margin-top:12px"><button class="btn quiet" data-act="news-gb">의견 보내기</button><button class="btn" data-act="news-ok">확인</button></div></div>`;
+}
 
 function viewLobby(): string {
   const free = peek('free')?.game ?? null;
@@ -809,6 +824,8 @@ function sheet(g: GameState | null): string {
       ${ui.tp ? `<button class="link" data-act="tp-dismiss" data-v="${ui.tp.key}">지금 육성 그대로 둘게요</button>` : ''}`;
   } else if (ui.sheet === 'post' && g) {
     body = postSheet(g);
+  } else if (ui.sheet === 'news') {
+    body = newsSheet();
   } else if (ui.sheet === 'race' && g) {
     body = raceSheet(g);
   } else if (ui.sheet === 'retire' && g) {
@@ -1893,7 +1910,10 @@ root.addEventListener('click', (e) => {
     case 'new-game': if (isFixed(g)) { ui.sheet = null; ui.report = null; useSlot('free'); go('lobby'); break; }
     // falls through
     case 'confirm-reset': if (isFixed(g)) { ui.sheet = null; render(); break; } ui.upload = { nick: '', msg: '', busy: false, loaded: false, fails: 0, fixed: null, sugg: [] }; save = null; persist(); ui.sheet = null; ui.report = null; ui.pro = null; ui.tab = 'home'; invalidate('rank'); go(act === 'new-game' ? 'lobby' : 'p-intro'); break;
-    case 'close-sheet': clearInterval(adTimer); ui.sheet = null; ui.tp = null; render(); break;
+    case 'close-sheet': if (ui.sheet === 'news') markNoticeSeen(); clearInterval(adTimer); ui.sheet = null; ui.tp = null; render(); break;
+    case 'news-ok': markNoticeSeen(); ui.sheet = null; render(); break;
+    case 'news-gb': markNoticeSeen(); ui.sheet = null; location.hash = '#/guestbook'; break;
+    case 'news-saro': markNoticeSeen(); ui.sheet = null; lobbySec = 'saro'; try { localStorage.setItem('malttuk-lobby-sec', 'saro'); } catch { /* 무시 */ } render(); window.scrollTo(0, 0); break;
     case 'equip': meta.equipped = meta.equipped === v ? null : v; persistMeta(); render(); break;
     case 'share': track('share_link'); if (g) void share(g); break;
     case 'upload': if (g) void upload(g); break;
@@ -2026,6 +2046,12 @@ applySettings();
 initApp(() => render());
 // v3.3 로그인 화면에서 돌아왔으면 토큰 저장
 const authBack = consumeAuthReturn();
+// v3.5.2 인사과 소식: 다시 온 사람에게 로비에서 한 번 띄워요. 처음 온 사람은 조용히 '본 것'으로
+if (hasNewNotice()) {
+  const returning = noticeSeenBefore() || (meta.runs ?? 0) > 0 || !!save;
+  if (!returning) markNoticeSeen();
+  else if (!ui.route && ui.screen === 'lobby' && !location.hash) { ui.sheet = 'news'; track('news_sheet', { from: unseenNotices().length }); }
+}
 if (authBack) { ui.route = null; invalidate(''); if (authBack.conflict) { loginState.conflict = authBack.conflict; location.hash = '#/login'; ui.route = { name: 'login' }; } else if (!authBack.ok) loginState.msg = authBack.msg ?? ''; }
 render();
 if (authBack) {
