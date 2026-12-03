@@ -23,6 +23,8 @@ import { insignia } from './insignia';
 import { ribbonRack, ribbonSvg } from './ribbon';
 import { prepareCard, saveCardImage, shareCardImage } from './cardImage';
 import { medalSvg, metalOf } from './medal';
+import type { ChoiceDef } from '../engine/types';
+import { callName, fillPerson, personOf, reputationOf, REPUTATION, REP_ODDS, ROLE_LABEL } from '../engine/people';
 import { handleRange, rangeLobby, viewRangeBoard, viewRangeResult } from './range';
 import { adSlot, initRewarded, mountAds, rewardedOn, showRewarded } from './ads';
 import { NOTICES, recentNotices, unseenNotices, noticeSeenBefore, markNoticeSeen, isStandalone, appRow, applySettings, footer, hasNewNotice, hideAppRow, initApp, installApp, reduceMotion, setReduceMotion, settingsState } from './site';
@@ -113,7 +115,7 @@ type Screen = 'medal' | 'lobby' | 'p-intro' | 'p-cands' | 'p-envelope' | 'p-focu
   | 'home' | 'desk' | 'progress' | 'result' | 'promotion' | 'promo-ceremony' | 'wish' | 'order' | 'policy' | 'assign-ceremony' | 'ending'
   | 'range-result' | 'range-board';
 type Tab = 'home' | 'record' | 'cohort' | 'dex';
-type Sheet = null | 'focus' | 'retire' | 'reset' | 'ad' | 'title' | 'post' | 'race' | 'news';
+type Sheet = null | 'focus' | 'retire' | 'reset' | 'ad' | 'title' | 'post' | 'race' | 'news' | 'people';
 
 interface Prologue {
   name: string; origin: Origin; potential: Potential; seed: number;
@@ -642,12 +644,31 @@ function raceSheet(g: GameState): string {
 }
 
 /** v3.4.2 결재 본문의 {자리} · {부대} · {상관}을 지금 상황으로 채운다 */
-function fillDesk(text: string, g: GameState): string {
+function fillDesk(text: string, g: GameState, def?: ChoiceDef): string {
   const me = g.me;
+  text = fillPerson(text, g.seed, def?.person);
   const post = asg(me.assignmentId).name;
   return text.replaceAll('{자리}로', ro(post)).replaceAll('{자리}', post)
     .replaceAll('{부대}', me.utype ? UNIT_TYPES[me.utype].name.replace(/ \(.*\)$/, '') : '우리 부대')
     .replaceAll('{상관}', me.term ? BOSSES[me.term.boss].name : '상관');
+}
+
+/** v3.6 이어지는 이야기: 결재 위 회상 한 줄과 사람 칩 */
+function storyRecall(g: GameState, def: ChoiceDef): string {
+  const ch = def.chainOnly ? g.me.chains.find((c) => c.id === def.id)?.from : undefined;
+  const p = def.person ? personOf(g.me, def.person) : undefined;
+  const from = ch ? CHOICE_BY_ID[ch.d] : undefined;
+  const pick = from?.options.find((o) => o.key === ch!.k);
+  const recall = ch && from && pick ? `<div class="opinion" style="margin:10px 0 0"><p class="faint">${ch.y}년 '${deskText(ch.d).title}'</p><p>'${fillDesk(pick.label, g, from)}'를 골랐어요</p></div>`.replace("'를 골랐어요", `'${hasJong(pick.label) ? '을' : '를'} 골랐어요`) : '';
+  const chip = p ? `<p style="margin-top:8px"><span class="chip">${callName(p.role, p.name)} · 관계 ${relLabel(p.rel)}</span></p>` : '';
+  return recall + chip;
+}
+const relLabel = (r: number) => (r >= 2 ? '+2 든든함' : r === 1 ? '+1 좋음' : r === 0 ? '0 보통' : r === -1 ? '−1 서먹함' : '−2 틀어짐');
+function peopleSheet(g: GameState): string {
+  const list = g.me.people ?? [];
+  return `<h3 class="h2">내 사람들</h3><p class="sub">결재에서 만난 사람들이에요. 관계 +2인 사람 한 명당 보직 희망 조사 점수 +2 (최대 +4)</p>
+    <div class="kvs">${list.map((p) => `<div class="kv"><span>${callName(p.role, p.name)}<br><small class="faint">${ROLE_LABEL[p.role]} · ${p.met}년부터</small></span><b class="${p.rel >= 1 ? 'olive' : p.rel <= -1 ? 'red' : ''}">${relLabel(p.rel)}</b></div>`).join('') || '<p class="sub">아직 없어요</p>'}</div>
+    <button class="btn" data-act="close-sheet">닫기</button>`;
 }
 
 function viewHome(g: GameState): string {
@@ -681,6 +702,7 @@ function viewHome(g: GameState): string {
   if (up.longService) todo.push(row('noop', 'shield', 'amber', '장기복무 선발', up.longService === 2 ? '마지막 기회예요' : '지금까지의 평정 평균이 반영돼요'));
   if (up.education) todo.push(row('noop', 'book', 'gray', `${up.education} 입교`, '전문성이 석차를 좌우해요'));
   if (up.reassign) todo.push(row('noop', 'swap', 'gray', '정기 인사', '연말에 희망 조사가 있어요'));
+  if (me.people?.length) todo.push(row('open-people', 'people', 'gray', `내 사람들 ${me.people.length}명`, me.people.map((p) => `${p.name} ${p.rel > 0 ? '+' : ''}${p.rel}`).join(' · ')));
   todo.push(row('open-focus', 'target', 'gray', '집중 육성', `${STAT_LABEL[focus[0]]}, ${STAT_LABEL[focus[1]]}`));
   const risk = me.hidden.risk;
   if (risk > 0) todo.push(row('noop', 'alert', 'amber', `마음에 걸리는 일 ${risk}건`, risk >= 2 ? '언젠가 감사에서 드러날 수 있어요' : '아직은 괜찮아요'));
@@ -772,6 +794,7 @@ function viewRecord(g: GameState): string {
         .filter((x) => x[1] > 0).map(([l, w, v, d]) => `<div class="stat"><div class="kv"><span>${l} <span class="faint">${Math.round(w * 100)}%</span></span><b>${v < 0 ? '아직 없음' : Math.round(v)}</b></div><div class="track light"><div style="width:${Math.max(0, v)}%"></div></div><p class="faint" style="margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${d}</p></div>`).join('')}
     </div>
   </section>` : ''}
+  ${(() => { const rp = reputationOf(me); const c = me.styles ?? {}; const tot = Object.values(c).reduce((a, b) => a + (b ?? 0), 0); return tot ? `<section class="doc"><div class="hd"><span>평판</span><em>결재 ${tot}번</em></div><div class="bd"><div class="kv"><span>지금 평판</span><b class="${rp ? 'olive' : ''}">${rp ? `${REPUTATION[rp].name} · ${REPUTATION[rp].desc}` : '아직 없어요 (6번 이상, 한 성향 40%)'}</b></div><div class="kv"><span>원칙 · 소통 · 도전 · 편법</span><b>${(['원칙', '소통', '도전', '편법'] as const).map((k) => c[k] ?? 0).join(' · ')}</b></div>${rp ? `<p class="faint" style="margin-top:6px">${rp} 결재는 확률 +${REP_ODDS}, 평판 전용 사건이 나와요</p>` : ''}</div></section>` : ''; })()}
   ${yearList(g)}
   ${save!.potentialSeen ? `<section class="doc"><div class="hd"><span>교관 평가서</span><em>임관 당시</em></div><div class="bd"><div class="kv"><span>잠재력${save!.potentialSeen.includes('~') ? ' 범위' : ''}</span><b class="olive">${save!.potentialSeen}${save!.potentialSeen.includes('~') ? '' : '등급'}</b></div></div></section>` : ''}
   <section class="doc">
@@ -840,6 +863,8 @@ function sheet(g: GameState | null): string {
       ${ui.tp ? `<button class="link" data-act="tp-dismiss" data-v="${ui.tp.key}">지금 육성 그대로 둘게요</button>` : ''}`;
   } else if (ui.sheet === 'post' && g) {
     body = postSheet(g);
+  } else if (ui.sheet === 'people' && g) {
+    body = peopleSheet(g);
   } else if (ui.sheet === 'news') {
     body = newsSheet();
   } else if (ui.sheet === 'race' && g) {
@@ -875,10 +900,11 @@ function viewDesk(g: GameState): string {
   if (res) return viewDeskResult(g, res, header);
   return `
   <div class="page"><div class="pad tight">
-    <p class="kicker">${slot === 0 ? '상반기 결재' : '7월 결재'} · ${def.when.billets ? `보직 사건 · ${asg(g.me.assignmentId).name}` : def.when.corps ? `${corpsOfO(g.me)} 병과 사건` : def.type}${def.major ? ' · 중대 사건' : ''}</p>
+    <p class="kicker">${slot === 0 ? '상반기 결재' : '7월 결재'} · ${def.when.billets ? `보직 사건 · ${asg(g.me.assignmentId).name}` : def.when.corps ? `${corpsOfO(g.me)} 병과 사건` : def.chainOnly && def.id !== 'last_push' ? '이어지는 이야기' : def.storyStart ? '이야기의 시작' : def.when.rep ? `평판 · ${REPUTATION[def.when.rep].name}` : def.type}${def.major ? ' · 중대 사건' : ''}</p>
     ${header}
     <h1 class="h1" style="margin-top:0">${deskText(item.defId, item.v).title}</h1>
-    <p class="body">${fillDesk(deskText(item.defId, item.v).body, g)}</p>
+    ${storyRecall(g, def)}
+    <p class="body">${fillDesk(deskText(item.defId, item.v).body, g, def)}</p>
     ${def.major ? '<p class="faint" style="margin-top:8px">· 커리어에 오래 남는 사건이에요</p>' : ''}
     ${pityBonus(g.me) ? `<p class="pity">연속 실패 보정 · 이번 결재는 성공 판정에 +${pityBonus(g.me)}%p가 몰래 더해져요</p>` : ''}
     <div style="margin-top:14px">
@@ -889,8 +915,8 @@ function viewDesk(g: GameState): string {
         const win = scaledOutcome(o.success, tier.mult);
         const why = parts.map((x) => (x.label === '기본' ? `기본 ${x.value}%` : `${x.label} ${sgn(x.value).replace('-', '−')}%p`)).join(' · ');
         return `<button class="opt ${on ? 'on' : ''}" data-act="desk-pick" data-v="${o.key}">
-          <div class="top2"><span class="chip">${o.style}</span><b>${o.label}</b>${tier.label ? `<span class="tierb ${tier.mult > 1 ? 'hot' : ''}">${tier.mult > 1 ? `${tier.label} ×${tier.mult}` : tier.label}</span>` : ''}<span class="pct">${o.sure ? '확정' : `${p}%`}</span></div>
-          <p class="d">${o.desc}</p>
+          <div class="top2"><span class="chip">${o.style}</span><b>${fillDesk(o.label, g, def)}</b>${tier.label ? `<span class="tierb ${tier.mult > 1 ? 'hot' : ''}">${tier.mult > 1 ? `${tier.label} ×${tier.mult}` : tier.label}</span>` : ''}<span class="pct">${o.sure ? '확정' : `${p}%`}</span></div>
+          <p class="d">${fillDesk(o.desc, g, def)}</p>
           <div class="outc"><span class="ol">${o.sure ? '결과' : '성공하면'}</span><div class="chips">${outcomeChips(win) || '<span class="chip gray">변화 없음</span>'}</div></div>
           ${o.sure ? '' : `<div class="outc"><span class="ol bad">실패하면</span><div class="chips">${outcomeChips(o.fail) || '<span class="chip gray">변화 없음</span>'}</div></div>`}
           ${why ? `<p class="why">확률 근거 · ${why}</p>` : ''}
@@ -1422,6 +1448,8 @@ function viewEnding(g: GameState): string {
     <div style="height:12px"></div>
     ${cardHtml(d, '<button class="share" data-act="share">나는 몇 성까지 갈 수 있을까? <small>[카드 공유]</small></button><button class="share alt" style="margin-top:8px" data-act="save-img">이미지로 저장</button><button class="link" style="margin:6px auto 0;display:block;font-size:13px" data-act="copy-link">링크만 복사</button>')}
     ${ui.newRibbons.length ? `<p class="sec">도감에 새로 등록된 약장</p><div class="chips">${ui.newRibbons.map((n) => `<span class="chip">${n}</span>`).join('')}</div>` : ''}
+    ${me.story?.length ? `<p class="sec">${g.history.length}년의 이야기</p><div class="doc" style="margin:0"><div class="bd list">${me.story.map((x) => `<div class="row"><div class="mark ${x.good ? '' : 'gray'}">${icon(x.good ? 'star' : 'file')}</div><div class="g"><b>${x.y}년 · ${esc(x.title)}</b><span>${esc(x.text)}</span></div></div>`).join('')}</div></div>` : ''}
+    ${me.people?.length ? `<p class="sec">함께한 사람들</p><div class="doc" style="margin:0"><div class="bd">${me.people.map((p) => `<div class="kv"><span>${callName(p.role, p.name)} <small class="faint">${ROLE_LABEL[p.role]}</small></span><b class="${p.rel >= 1 ? 'olive' : ''}">${relLabel(p.rel)}</b></div>`).join('')}${reputationOf(me) ? `<div class="kv"><span>남은 평판</span><b class="olive">${REPUTATION[reputationOf(me)!].name}</b></div>` : ''}</div></div>` : ''}
     <p class="sec">숨겨져 있던 것</p>
     <div class="doc" style="margin:0"><div class="bd" style="padding-top:18px">
       <div class="kv"><span>병과 · 많이 근무한 부대</span><b>${corpsOfO(me)}${Object.entries(me.service ?? {}).sort((x, y) => (y[1] ?? 0) - (x[1] ?? 0)).slice(0, 2).map(([k, v]) => ` · ${UNIT_TYPES[k as keyof typeof UNIT_TYPES].name.split(' (')[0]} ${v}년`).join('')}</b></div>
@@ -1919,6 +1947,7 @@ root.addEventListener('click', (e) => {
     case 'tp-dismiss': track('turning_point', { action: 'dismiss' }); (save!.tpSeen ??= []).push(v); save!.tpLast = save!.game.year; persist(); ui.sheet = null; ui.tp = null; render(); break;
     case 'open-post': ui.sheet = 'post'; render(); break;
     case 'open-retire': ui.sheet = 'retire'; render(); break;
+    case 'open-people': ui.sheet = 'people'; render(); break;
     case 'open-race': ui.sheet = 'race'; render(); break;
     case 'cap-stay': save!.game = capChoice(g!, true); persist(); render(); break;
     case 'cap-leave': save!.game = capChoice(g!, false); persist(); go('ending'); break;

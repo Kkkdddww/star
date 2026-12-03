@@ -1,5 +1,6 @@
 // 인사: 보직 교체 대상자가 1·2지망을 내고, 점수 순으로 정원 안에서 배정한다.
 // 점수 = 최근 평정 ×0.6 + 보직 능력치 평균 ×0.3 + 처세 ×0.1 + 경험 태그 5점씩(최대 2) − 숨은 리스크(2단계부터)
+import { allyBonus } from './people';
 import { ASSIGNMENT_TERM, ASSIGNMENTS, FIXED_QUOTA, PERSONALITY, QUOTA, RANKS, REQUIRED_BILLET, REQUIRED_WISH_BONUS, SOFT_CAP, VIRTUAL_SENIORS, WISH_WEIGHTS } from '../data/config';
 import type { Rng } from './rng';
 import type { Assignment, Officer, PersonnelResult, Rank } from './types';
@@ -43,7 +44,8 @@ export function wishScore(o: Officer, a: Assignment): number {
   const tags = Math.min(WISH_WEIGHTS.tagMax, a.wantTags.filter((t) => o.tags.includes(t)).length);
   const risk = o.hidden.risk >= 2 ? o.hidden.risk * WISH_WEIGHTS.risk : 0;
   const req = lacksRequired(o) && isRequired(o, a.id) ? REQUIRED_WISH_BONUS : 0;
-  return Math.round((ev * WISH_WEIGHTS.eval + stat * WISH_WEIGHTS.stat + o.stats.social * WISH_WEIGHTS.social + tags * WISH_WEIGHTS.tag + req - risk) * 10) / 10;
+  // v3.6 관계 +2인 사람(추천해 줄 사람) 한 명당 +2, 최대 +4
+  return Math.round((ev * WISH_WEIGHTS.eval + stat * WISH_WEIGHTS.stat + o.stats.social * WISH_WEIGHTS.social + tags * WISH_WEIGHTS.tag + req - risk + allyBonus(o)) * 10) / 10;
 }
 
 /** v3.4 정원 묶음: 병과 전용 자리(보병 중대장 · 포대장 · 통신 중대장 …)는 같은 계급 · 같은 종류끼리 한 묶음으로 정원을 나눠 쓴다
