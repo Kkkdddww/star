@@ -1,4 +1,5 @@
 import { corpsOfO } from '../data/billets';
+import { fillPerson, relate, reputationOf, REPUTATION, REP_ODDS } from './people';
 // 선택 이벤트: 확률 계산, 결재함 구성, 결과 적용. 플레이어와 동기 NPC가 같은 규칙을 쓴다.
 import { CHOICES, CHOICE_BY_ID } from '../data/choices';
 import { ASSIGNMENTS, ODDS, PERSONALITY, PITY, RANK_BASELINE, REWARD_TIERS, RISK_MAX } from '../data/config';
@@ -25,6 +26,8 @@ export function optionOdds(o: Officer, opt: ChoiceOption): { p: number; parts: O
   for (const t of owned) parts.push({ label: `#${t}`, value: ODDS.tag });
   if (opt.edu && o.eduDone > 0) parts.push({ label: '군사교육', value: ODDS.edu });
   if (opt.billet && o.billets.some((b) => billetKindOf(b) === opt.billet)) parts.push({ label: `${opt.billet} 경험`, value: ODDS.billet });
+  const rep = reputationOf(o);
+  if (rep && rep === opt.style) parts.push({ label: `평판 · ${REPUTATION[rep].name}`, value: REP_ODDS });
   const bb = bossStyleBonus(o, opt.style);
   if (bb && o.term) parts.push({ label: BOSSES[o.term.boss].name, value: bb });
   const raw = parts.reduce((s, x) => s + x.value, 0);
@@ -38,11 +41,12 @@ function eligible(def: ChoiceDef, o: Officer): boolean {
   if (def.when.kinds && !def.when.kinds.includes(billetKindOf(o.assignmentId))) return false;
   if (def.when.corps && !def.when.corps.includes(corpsOfO(o))) return false;
   if (def.when.billets && !def.when.billets.includes(o.assignmentId)) return false;
+  if (def.when.rep && reputationOf(o) !== def.when.rep) return false;
   return true;
 }
 
 /** v3.4.2 결재 사건의 구체성: 2 = 보직 · 병과 전용, 1 = 지휘/참모 같은 보직 종류, 0 = 계급만 */
-export const specificity = (d: ChoiceDef) => (d.when.billets || d.when.corps ? 2 : d.when.kinds ? 1 : 0);
+export const specificity = (d: ChoiceDef) => (d.when.billets || d.when.corps || d.storyStart || d.when.rep ? 2 : d.when.kinds ? 1 : 0);
 
 function majorFits(def: ChoiceDef, o: Officer): boolean {
   if (!def.major) return false;
@@ -54,8 +58,13 @@ function majorFits(def: ChoiceDef, o: Officer): boolean {
 /** 올해 결재함 2건. 연쇄 이벤트가 있으면 상반기, 중대 사건은 7월에 */
 export function buildDesk(o: Officer, year: number, isMajorYear: boolean, rng: Rng): DeskItem[] {
   const picked: string[] = [];
-  const chain = o.chains.find((c) => c.year === year);
+  o.chains = o.chains.filter((c) => year - c.year <= 3 && CHOICE_BY_ID[c.id]);
+  const chain = o.chains.filter((c) => c.year <= year).sort((a, b) => a.year - b.year)[0];
   if (chain) picked.push(chain.id);
+  const pending = o.chains.length;
+  // v3.6 이야기 시작은 5년에 한 번 (한 판에 3~5개)
+  const lastStart = Math.max(-999, ...CHOICES.filter((d) => d.storyStart).map((d) => o.eventLog[d.id] ?? -999));
+  const startOk = year - lastStart >= 5 && pending < 2;
   let major: string | null = null;
   if (isMajorYear) {
     const ms = CHOICES.filter((d) => majorFits(d, o) && o.eventLog[d.id] === undefined);
@@ -71,7 +80,9 @@ export function buildDesk(o: Officer, year: number, isMajorYear: boolean, rng: R
     // v3.4.2 보직 · 병과 사건을 먼저. 그런 사건이 없을 때만 넓은 사건, 넓은 사건은 한 해 1건까지
     const broadUsed = picked.some((id) => specificity(CHOICE_BY_ID[id]) < 2);
     // 안 본 보직 사건 → 안 본 넓은 사건(한 해 1건) → 오래전에 본 보직 사건 → 그 밖
-    const elig = CHOICES.filter((d) => eligible(d, o) && !picked.includes(d.id));
+    // v3.6 이야기 시작은 한 해 하나, 이어지는 사건이 2개 넘게 밀려 있으면 쉬어요
+    const startUsed = picked.some((id) => CHOICE_BY_ID[id].storyStart);
+    const elig = CHOICES.filter((d) => eligible(d, o) && !picked.includes(d.id) && !(d.storyStart && (startUsed || !startOk)));
     const isSpec = (d: ChoiceDef) => specificity(d) === 2;
     const unseen = (d: ChoiceDef) => o.eventLog[d.id] === undefined;
     const tiers = [
@@ -129,7 +140,7 @@ export function scaledOutcome(out: Outcome, mult: number): Outcome {
 export const pityBonus = (o: Officer) => Math.min(PITY.max, (o.log.failStreak ?? 0) * PITY.step);
 
 /** 선택 결과를 굴리고 장교에게 바로 적용한다 */
-export function resolveChoice(o: Officer, defId: string, key: string, year: number, rng: Rng, v = 0): DeskResult {
+export function resolveChoice(o: Officer, defId: string, key: string, year: number, rng: Rng, v = 0, seed?: number): DeskResult {
   const def = CHOICE_BY_ID[defId];
   const opt = def.options.find((x) => x.key === key) ?? def.options[0];
   const { p, parts } = optionOdds(o, opt);
@@ -144,11 +155,20 @@ export function resolveChoice(o: Officer, defId: string, key: string, year: numb
     o.log.luckVar = (o.log.luckVar ?? 0) + (p / 100) * (1 - p / 100);
     o.log.luckHit = (o.log.luckHit ?? 0) + (success ? 1 : 0);
   }
-  const outcome = success ? scaledOutcome(opt.success, tier.mult) : opt.fail;
+  const raw = success ? scaledOutcome(opt.success, tier.mult) : opt.fail;
+  // v3.6 {사람} → 이름 (결과 화면 · 연도 기록 · 30년의 이야기에 그대로 남아요)
+  const outcome = seed !== undefined && def.person ? { ...raw, text: fillPerson(raw.text, seed, def.person) } : raw;
   addStats(o, outcome.stats);
   if (outcome.gainTag && !o.tags.includes(outcome.gainTag)) o.tags.push(outcome.gainTag);
   if (outcome.risk) o.hidden.risk = Math.max(0, Math.min(RISK_MAX, o.hidden.risk + outcome.risk));
-  if (outcome.chain) o.chains.push({ id: outcome.chain, year: year + 2 });
+  if (outcome.chain) o.chains.push({ id: outcome.chain, year: year + (outcome.chainIn ?? 2), from: { d: defId, k: opt.key, y: year } });
+  if (def.chainOnly) {
+    const i = o.chains.findIndex((c) => c.id === defId);
+    if (i >= 0) o.chains.splice(i, 1);
+    (o.story ??= []).push({ y: year, title: deskText(defId, v).title, text: outcome.text, good: success && outcome.eval >= 0 });
+  }
+  if (def.person && seed !== undefined && o.id === 'me') relate(o, seed, def.person, outcome.rel ?? 0, year);
+  (o.styles ??= {})[opt.style] = (o.styles[opt.style] ?? 0) + 1;
   if (outcome.award === '표창') o.log.awards.push({ group: rankGroup(o.rank) });
   if (outcome.award === '큰 표창') o.log.majorAwards += 1;
   if (outcome.fitnessTop) o.log.fitnessTop += 1;

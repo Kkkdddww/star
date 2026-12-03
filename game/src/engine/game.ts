@@ -66,7 +66,7 @@ export function decide(s: GameState, slot: number, key: string): GameState {
   const rng = createRng(rollOf(s) * 131 + s.year * 17 + slot * 7 + key.charCodeAt(0));
   const me = structuredClone(s.me);
   const it = s.desk.items[slot];
-  const result = resolveChoice(me, it.defId, key, s.year, rng, it.v ?? 0);
+  const result = resolveChoice(me, it.defId, key, s.year, rng, it.v ?? 0, s.seed);
   const results = [...s.desk.results];
   results[slot] = result;
   return { ...s, me, desk: { ...s.desk, results } };

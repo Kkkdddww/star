@@ -7,6 +7,7 @@
 // 성향: 원칙(안전, 작은 보상) · 소통(처세) · 도전(큰 보상, 실패 손해) · 편법(당장은 쉽지만 숨은 리스크 +)
 import type { ChoiceDef } from '../engine/types';
 import { BILLET_EVENTS } from './billetEvents';
+import { STORIES } from './stories';
 
 export const CHOICES: ChoiceDef[] = [
 
@@ -1242,6 +1243,6 @@ export const CHOICES: ChoiceDef[] = [
   },
 ];
 
-CHOICES.push(...BILLET_EVENTS);
+CHOICES.push(...BILLET_EVENTS, ...STORIES);
 
 export const CHOICE_BY_ID: Record<string, ChoiceDef> = Object.fromEntries(CHOICES.map((c) => [c.id, c]));

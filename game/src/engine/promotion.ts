@@ -140,7 +140,7 @@ export const REVIEW_POOL = 10;
 // v3.4: 병과 9개 · 보직 80여 개로 핵심 경력 · 궁합이 흔해져서 중령 · 대령을 올림. 목표(사람) 준장+ 15% · 중장+ 1% · 대장 0.5% → 봇 mix best 준장+ 약 2.6%
 /** v3.5.1 다른 기수(가상) 점수 폭 ±. ±9는 정원이 적을 때 커트라인이 90점대로 튀어서 줄임 */
 export const VIRTUAL_SPREAD = 5;
-const VIRTUAL_MEAN: Partial<Record<Rank, number>> = { 중령: 85.7, 대령: 81.3, 준장: 80.4, 소장: 81.1, 중장: 77.6 };
+const VIRTUAL_MEAN: Partial<Record<Rank, number>> = { 중령: 84.3, 대령: 80.8, 준장: 80.4, 소장: 81.1, 중장: 77.6 };
 
 export function runReview(rank: Rank, officers: Officer[], rng: Rng): ReviewOutcome | null {
   if (!PROMOTION[rank]) return null;

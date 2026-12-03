@@ -44,7 +44,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{
-  --ink:#191F28;--sub:#6B7684;--faint:#9AA092;--line:#E4E7DF;--wash:#F6F7F3;
+  --ink:#191F28;--sub:#6B7684;--faint:#737969;--line:#E4E7DF;--wash:#F6F7F3;
   --olive:#4B5D3A;--olive-d:#3A4A2C;--olive-t:#EEF2E7;--olive-m:#C9D3BC;
   --red:#B3261E;--red-t:#FBEDEC;--amber:#8A5A00;--amber-t:#FBF3E2;
   --bg:#F2F3F0;--serif:Pretendard,'Inter','Noto Sans KR',system-ui,sans-serif;
@@ -515,7 +515,7 @@ a.row{color:inherit;text-decoration:none}
 .pf .xpbar{display:block;height:5px;margin-top:10px}
 .pf .hbx{text-align:right;flex-shrink:0;padding-left:8px;border-left:1px solid var(--line)}
 .pf .hbx b{display:block;font-size:26px;font-weight:800;color:var(--olive);letter-spacing:-.8px;line-height:1.1}.pf .hbx b small{font-size:13px;font-weight:700;margin-left:2px;letter-spacing:0}
-.pf .hbx span{display:block;font-size:11px;color:var(--sub);margin-top:2px;white-space:nowrap}
+.pf .hbx span{display:block;font-size:12px;color:var(--sub);margin-top:2px;white-space:nowrap}
 .pf .g{flex:1;min-width:0}.pf .g b{font-size:15px}.pf .g .s{display:block;font-size:12px;color:var(--sub);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pf svg.ins{max-width:46px;height:auto;flex-shrink:0}
 .pf .hb{font-size:12px;font-weight:800;color:var(--olive);background:var(--olive-t);border-radius:6px;padding:2px 6px;margin-left:5px;vertical-align:1px}.pf .ch{color:var(--faint);display:flex}
@@ -553,7 +553,7 @@ a.row{color:inherit;text-decoration:none}
 .trow2 .tn{width:24px;text-align:center;font-weight:700;color:var(--sub);font-size:14px;flex-shrink:0}
 .trow2 .trb{width:46px;display:flex;justify-content:center;flex-shrink:0}
 .trow2 .g{flex:1;min-width:0}.trow2 .g b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trow2 .g>span{display:block;font-size:12px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.trow2 .tsc{text-align:right;flex-shrink:0}.trow2 .tsc b{display:block;font-size:15px}.trow2 .tsc span{font-size:11px;color:var(--faint)}
+.trow2 .tsc{text-align:right;flex-shrink:0}.trow2 .tsc b{display:block;font-size:15px}.trow2 .tsc span{font-size:12px;color:var(--faint)}
 .trow2.me{background:var(--olive-t);margin:0 -10px;padding:10px;border-radius:12px}
 .trow2.me+.trow2,.trow2+.trow2.me{border-top:0}
 .thead{display:flex;flex-direction:column;align-items:center;text-align:center;padding:26px 20px 20px}
@@ -591,7 +591,7 @@ a.row{color:inherit;text-decoration:none}
 .hobong b{font-size:28px;font-weight:800;color:var(--olive);letter-spacing:-1px}.hobong span{font-size:13px;color:var(--sub)}
 .xpbar{height:6px;background:var(--olive-t);border-radius:3px;margin-top:6px;overflow:hidden}.xpbar i{display:block;height:100%;background:var(--olive)}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;margin-top:14px;border-top:1px solid var(--line);padding-top:14px}
-.grid3 b{display:block;font-size:18px;font-weight:800}.grid3 span{font-size:11px;color:var(--sub)}
+.grid3 b{display:block;font-size:18px;font-weight:800}.grid3 span{font-size:12px;color:var(--sub)}
 a.who{color:inherit;text-decoration:none}
 .hbline{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:13px;color:var(--sub)}.hbline b{color:var(--olive)}
 .loginrow{display:flex;align-items:center;gap:10px;margin:8px 12px 0;background:var(--olive-t);border:1.5px solid var(--olive);border-radius:14px;padding:12px 14px;font-size:13px;color:inherit;text-decoration:none}
@@ -623,6 +623,8 @@ a.who{color:inherit;text-decoration:none}
 .news .ncard .nt{display:flex;align-items:baseline;gap:8px}.news .ncard .nt b{font-size:15px;flex:1;min-width:0}.news .ncard .nt em{font-style:normal;font-size:12px;color:var(--faint);white-space:nowrap}
 .news .ncard .ns{display:block;font-size:13px;color:var(--sub);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .news .ncard[open] .ns{display:none}.news .ncard ul{margin:8px 0 2px 18px;font-size:13.5px;line-height:1.6;color:var(--ink)}
+/* v3.5.4 진급 발표: 화면을 누르면 연출을 끝까지 바로 */
+.skipfx .rise,.skipfx .stamp.pop,.skipfx .ln .bl{animation-delay:0s!important;animation-duration:.01s!important}
 /* v3.5 사격장: 사로 사격 화면 (모두 #sGame 안에서만) */
 #sGame{position:fixed;inset:0;max-width:480px;margin:0 auto;z-index:50;display:flex;flex-direction:column;overflow:hidden;--s-olive:#56692F;--s-olive-d:#3E4D22;--s-olive-l:#B9CC85;--sym:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cdefs%3E%3Cmask id='m'%3E%3Crect width='24' height='24' fill='white'/%3E%3Ccircle cx='12' cy='12' r='6.3' fill='black'/%3E%3C/mask%3E%3C/defs%3E%3Cg mask='url(%23m)'%3E%3Ccircle cx='12' cy='12' r='8.6'/%3E%3Ccircle cx='20.3' cy='12' r='3'/%3E%3Ccircle cx='17.87' cy='17.87' r='3'/%3E%3Ccircle cx='12' cy='20.3' r='3'/%3E%3Ccircle cx='6.13' cy='17.87' r='3'/%3E%3Ccircle cx='3.7' cy='12' r='3'/%3E%3Ccircle cx='6.13' cy='6.13' r='3'/%3E%3Ccircle cx='12' cy='3.7' r='3'/%3E%3Ccircle cx='17.87' cy='6.13' r='3'/%3E%3C/g%3E%3Ccircle cx='12' cy='12' r='2.3'/%3E%3C/svg%3E")}
 #sGame .chip{margin:0;font-size:inherit;color:inherit;white-space:nowrap}

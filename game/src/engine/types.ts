@@ -95,7 +95,14 @@ export interface Officer {
   awakenings: number;
   eventLog: Record<string, number>;
   /** 연쇄 이벤트: 정해진 해에 나옴 */
-  chains: { id: string; year: number }[];
+  /** 이어지는 사건: 그해(이후)에 결재함에 먼저 들어와요. from = 시작 결재(회상 한 줄) */
+  chains: { id: string; year: number; from?: { d: string; k: string; y: number } }[];
+  /** v3.6 기억되는 사람 */
+  people?: import('./people').Person[];
+  /** v3.6 결재 성향 횟수 (평판) */
+  styles?: Partial<Record<Style, number>>;
+  /** v3.6 이야기 결말 (전역 화면 '30년의 이야기') */
+  story?: { y: number; title: string; text: string; good: boolean }[];
   /** 학교 졸업 석차 (상위 %) */
   schoolPct: number;
   /** 커리어 기록 (약장·칭호 판정) */
@@ -139,6 +146,10 @@ export interface Outcome {
   gainTag?: string;
   risk?: number;
   chain?: string;
+  /** v3.6 이어지는 사건이 몇 년 뒤에 오나 (기본 2) */
+  chainIn?: number;
+  /** v3.6 이 결재에 나온 사람과의 관계 변화 */
+  rel?: number;
   award?: '표창' | '큰 표창';
   fitnessTop?: boolean;
 }
@@ -166,12 +177,16 @@ export interface ChoiceDef {
   type: EventType;
   title: string;
   body: string;
-  when: { groups?: RankGroup[]; kinds?: BilletKind[]; ranks?: Rank[]; /** v3.4 이 병과만 */ corps?: string[]; /** v3.4.2 이 보직만 */ billets?: string[] };
+  when: { groups?: RankGroup[]; kinds?: BilletKind[]; ranks?: Rank[]; /** v3.4 이 병과만 */ corps?: string[]; /** v3.4.2 이 보직만 */ billets?: string[]; /** v3.6 이 평판일 때만 */ rep?: Style };
   options: ChoiceOption[];
   /** 같은 이벤트가 다시 나올 때 쓰는 다른 상황 문구 */
   variants?: { title: string; body: string }[];
   major?: boolean;
   chainOnly?: boolean;
+  /** v3.6 이 결재에 나오는 사람 (본문의 {사람}) */
+  person?: import('./people').Role;
+  /** v3.6 이야기 시작 결재 (한 번에 하나만, 이어지는 사건이 2개 넘게 밀려 있으면 안 나옴) */
+  storyStart?: boolean;
 }
 export interface DeskItem {
   defId: string;
