@@ -25,7 +25,7 @@ import { prepareCard, saveCardImage, shareCardImage } from './cardImage';
 import { medalSvg, metalOf } from './medal';
 import { handleRange, rangeLobby, viewRangeBoard, viewRangeResult } from './range';
 import { adSlot, initRewarded, mountAds, rewardedOn, showRewarded } from './ads';
-import { NOTICES, unseenNotices, noticeSeenBefore, markNoticeSeen, isStandalone, appRow, applySettings, footer, hasNewNotice, hideAppRow, initApp, installApp, reduceMotion, setReduceMotion, settingsState } from './site';
+import { NOTICES, recentNotices, unseenNotices, noticeSeenBefore, markNoticeSeen, isStandalone, appRow, applySettings, footer, hasNewNotice, hideAppRow, initApp, installApp, reduceMotion, setReduceMotion, settingsState } from './site';
 import { guestPreview, gs, cohortCached, cohortOpen, inviteData, rememberCohort } from './group';
 import { cardHtml, dailyResult, invalidate, invalidateDaily, lastCard, load, rk, routeOf, rowHtml, saveNickname, setRerender, viewRoute, type CardData } from './social';
 import { loginState } from './login';
@@ -353,16 +353,16 @@ let lobbySec: 'career' | 'saro' = (() => { try { return localStorage.getItem('ma
 
 /** v3.5.2 인사과 소식: 마지막으로 본 뒤 바뀐 것 (돌아온 사람에게 특히) */
 function newsSheet(): string {
-  const list = unseenNotices();
-  if (!list.length) return '<p class="sub">새 소식이 없어요</p><button class="btn" data-act="news-ok">확인</button>';
+  const fresh = unseenNotices();
+  const list = fresh.length ? fresh : recentNotices();
   const saro = list.some((n) => n.id === '3.5');
   const plain = (h: string) => h.replace(/<[^>]+>/g, '');
   const card = (n: (typeof NOTICES)[number]) => `<details class="ncard"><summary><span class="nt"><b>${n.title}</b><em>v${n.id} · ${n.date.slice(5).replace('.', '/')}</em></span><span class="ns">${plain(n.items[0])}</span></summary><ul>${n.items.map((x) => `<li>${x}</li>`).join('')}</ul></details>`;
   return `<div class="news"><p class="kicker">인사과 소식 · ${NOTICES[0].date}</p>
-    <h3 class="h2" style="margin-top:4px">${list.length > 1 ? `그동안 바뀐 게 ${list.length}가지 있어요` : list[0].title}</h3>
+    <h3 class="h2" style="margin-top:4px">${!fresh.length ? '최근 소식' : list.length > 1 ? `그동안 바뀐 게 ${list.length}가지 있어요` : list[0].title}</h3>
     ${saro ? `<div class="npromo"><span class="chip on">새로 열림</span><b>사격장</b><p>영점 잡고 표적 20발. 오늘의 사격은 하루 3번, 모두 같은 조건으로 겨뤄요. 18발이면 특등사수</p><button class="btn" data-act="news-saro">사격장 가 보기</button></div>` : ''}
     ${list.map(card).join('')}
-    <p class="faint" style="margin-top:8px">카드를 누르면 자세히 보여요</p>
+    <p class="faint" style="margin-top:8px">카드를 누르면 자세히 보여요 · <a href="#/notice" data-act="news-all">전체 패치노트 ›</a></p>
     <div class="two" style="margin-top:12px"><button class="btn quiet" data-act="news-gb">의견 보내기</button><button class="btn" data-act="news-ok">확인</button></div></div>`;
 }
 
@@ -387,7 +387,7 @@ function viewLobby(): string {
   <div class="page">
     <header class="top lobbyhd"><span class="t">말뚝</span><span class="sp"></span>
       ${reloadBtn()}
-      <a class="iconbtn" href="#/notice" aria-label="공지">${icon('bell', 20)}${hasNewNotice() ? '<i class="dot"></i>' : ''}</a>
+      <button class="iconbtn" data-act="open-news" aria-label="인사과 소식">${icon('bell', 20)}${hasNewNotice() ? '<i class="dot"></i>' : ''}</button>
       <button class="iconbtn" data-act="route-rank" aria-label="랭킹">${icon('trophy', 20)}</button>
       <a class="iconbtn" href="#/settings" aria-label="설정">${icon('gear', 20)}</a></header>
     ${guestPreview()}
@@ -1911,6 +1911,8 @@ root.addEventListener('click', (e) => {
     // falls through
     case 'confirm-reset': if (isFixed(g)) { ui.sheet = null; render(); break; } ui.upload = { nick: '', msg: '', busy: false, loaded: false, fails: 0, fixed: null, sugg: [] }; save = null; persist(); ui.sheet = null; ui.report = null; ui.pro = null; ui.tab = 'home'; invalidate('rank'); go(act === 'new-game' ? 'lobby' : 'p-intro'); break;
     case 'close-sheet': if (ui.sheet === 'news') markNoticeSeen(); clearInterval(adTimer); ui.sheet = null; ui.tp = null; render(); break;
+    case 'open-news': ui.sheet = 'news'; track('news_sheet', { from: 0 }); render(); break;
+    case 'news-all': markNoticeSeen(); ui.sheet = null; break;
     case 'news-ok': markNoticeSeen(); ui.sheet = null; render(); break;
     case 'news-gb': markNoticeSeen(); ui.sheet = null; location.hash = '#/guestbook'; break;
     case 'news-saro': markNoticeSeen(); ui.sheet = null; lobbySec = 'saro'; try { localStorage.setItem('malttuk-lobby-sec', 'saro'); } catch { /* 무시 */ } render(); window.scrollTo(0, 0); break;
