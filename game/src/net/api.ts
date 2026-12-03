@@ -417,3 +417,21 @@ export const saroSubmit = (run: string, shots: SaroShot[]) => rest<SaroResult>('
 export const saroToday = () => rest<SaroToday>('rpc/saro_today', { method: 'POST', body: '{}' }, true);
 /** 랭킹: 로그인했으면 내 줄도 함께 (익명 계정을 새로 만들지는 않아요) */
 export const saroBoard = (board: 'daily' | 'streak' | 'weekly', limit = 50) => rest<SaroRow[]>('rpc/saro_board', { method: 'POST', body: JSON.stringify({ p_board: board, p_limit: limit }) }, !!loadSession());
+
+// ── 호봉 순위: 저장된 경험치(profiles.xp) 순 ──
+export interface HobongRow { id: string; nickname: string | null; xp: number; runs_n?: number; saro_exam?: boolean }
+export async function hobongRanking(limit = 100): Promise<HobongRow[]> {
+  return stash(`hobong:${limit}`, 5 * 60e3, async () => {
+    try { return await rest<HobongRow[]>(`profiles?select=id,nickname,xp,runs_n,saro_exam&xp=gt.0&order=xp.desc,id.asc&limit=${limit}`); }
+    catch { return rest<HobongRow[]>(`profiles?select=id,nickname,xp,runs_n&xp=gt.0&order=xp.desc,id.asc&limit=${limit}`); }   // 사격장 SQL 전
+  });
+}
+/** 내 호봉 순위: 나보다 경험치가 많은 사람 수 + 1, 전체 인원 */
+export async function hobongPlace(xp: number): Promise<{ place: number; total: number }> {
+  const count = async (q: string) => {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=id&${q}&limit=1`, { headers: { apikey: SUPABASE_KEY, Prefer: 'count=exact', Range: '0-0' } });
+    return Number(res.headers.get('content-range')?.split('/')[1] ?? 0);
+  };
+  const [above, total] = await Promise.all([count(`xp=gt.${xp}`), count('xp=gt.0')]);
+  return { place: above + 1, total };
+}

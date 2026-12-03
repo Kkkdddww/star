@@ -6,7 +6,7 @@ import { ASSIGNMENTS, ORIGIN, RANKS } from '../data/config';
 import { RIBBONS, type Earned } from '../engine/meta';
 import { ro } from '../engine/text';
 import type { Rank } from '../engine/types';
-import { getCohort, dailyChoiceStats, dailyCount, dailyPlace, dailyRanking, getProfile, getRun, myId, myRuns, nicknameProblem, ranking, recentRuns, seasonRanking, SEASON2_FROM, saveProfile, today, type RunRow } from '../net/api';
+import { getCohort, hobongRanking, hobongPlace, myStatsCached, type HobongRow, dailyChoiceStats, dailyCount, dailyPlace, dailyRanking, getProfile, getRun, myId, myRuns, nicknameProblem, ranking, recentRuns, seasonRanking, SEASON2_FROM, saveProfile, today, type RunRow } from '../net/api';
 import { CHOICE_BY_ID } from '../data/choices';
 import { deskText } from '../engine/choice';
 import { insignia } from './insignia';
@@ -15,6 +15,7 @@ import { viewGroup, viewGroupHub, viewGuestbook } from './group';
 import { viewPerson } from './person';
 import { viewLogin } from './login';
 import { forgetPeople, hobongTag, nameOf, teamTag, viewAward, viewContest, viewTeamForm } from './contest';
+import { hobongOf } from '../engine/hobong';
 import { ribbonRack } from './ribbon';
 
 export interface CardData {
@@ -67,11 +68,12 @@ export function cardFromRow(r: RunRow): CardData {
 
 // ── 라우팅·데이터 ──
 export type Route = { name: 'card'; id: string } | { name: 'rank' } | { name: 'gallery' } | { name: 'group'; code: string | null } | { name: 'guestbook' } | { name: 'site'; page: SitePage }
-  | { name: 'contest' } | { name: 'team-form' } | { name: 'award'; code: string; week: string } | { name: 'person'; id: string } | { name: 'login' } | null;
+  | { name: 'contest' } | { name: 'team-form' } | { name: 'award'; code: string; week: string } | { name: 'person'; id: string } | { name: 'login' } | { name: 'hobong' } | null;
 export function routeOf(hash: string): Route {
   const m = hash.match(/^#\/card\/([\w-]+)/);
   if (m) return { name: 'card', id: m[1] };
   if (hash.startsWith('#/rank')) return { name: 'rank' };
+  if (hash.startsWith('#/hobong')) return { name: 'hobong' };
   const aw = hash.match(/^#\/award\/([A-Za-z0-9]{6})\/(\d{4}-\d{2}-\d{2})/);
   if (aw) return { name: 'award', code: aw[1].toUpperCase(), week: aw[2] };
   if (hash.startsWith('#/contest/new')) return { name: 'team-form' };
@@ -177,6 +179,31 @@ function viewRank(): string {
     <div class="bar"><button class="btn" data-act="route-home">게임으로</button></div></div>`;
 }
 
+/** v3.5 호봉 순위: 누적 경험치(커리어 + 사격장) 순 */
+function viewHobong(): string {
+  const st = load('hobong:100', () => hobongRanking(100));
+  const me = myId();
+  const prof = me ? load(`person:stats:${me}`, () => myStatsCached(me).catch(() => null)) : null;
+  const myXp = prof?.state === 'ok' && prof.data ? prof.data.xp : 0;
+  const place = myXp > 0 ? load(`hobong:place:${myXp}`, () => hobongPlace(myXp)) : null;
+  if (st.state === 'loading') return loadingBox;
+  if (st.state === 'error') return errorBox(st.msg);
+  if (!st.data.length) return '<div class="doc" style="margin:0"><div class="bd" style="padding-top:22px"><p class="sub">아직 호봉 기록이 없어요</p></div></div>';
+  const row = (r: HobongRow, n: number) => {
+    const mine = r.id === me;
+    const h = hobongOf(r.xp);
+    return `<button class="rrow ${mine ? 'me' : ''}" data-act="open-person" data-v="${r.id}"><span class="no">${n}</span><span class="g"><b>${esc(nameOf(r.id, r.nickname ?? ''))}${teamTag(r.id)}${r.saro_exam ? ' <span class="chip">명사수</span>' : ''}${mine ? ' <span class="chip on">나</span>' : ''}</b><span>경험치 ${r.xp.toLocaleString('ko-KR')}${typeof r.runs_n === 'number' ? ` · 커리어 ${r.runs_n}판` : ''}</span></span><span class="rv">${h.level}호봉</span></button>`;
+  };
+  const inTop = st.data.findIndex((r) => r.id === me);
+  const myBox = myXp > 0 && inTop < 0
+    ? `<div class="doc" style="margin:0 0 10px"><div class="bd"><div class="kv"><span>내 호봉</span><b>${hobongOf(myXp).level}호봉 · 경험치 ${myXp.toLocaleString('ko-KR')}</b></div><div class="kv"><span>내 순위</span><b class="olive">${place?.state === 'ok' ? `${place.data.total.toLocaleString('ko-KR')}명 중 ${place.data.place.toLocaleString('ko-KR')}위` : '불러오는 중이에요…'}</b></div></div></div>`
+    : '';
+  const rows = st.data;
+  const box = (part: HobongRow[], from: number) => part.length ? `<div class="doc" style="margin:10px 0 0"><div class="bd" style="padding:4px 16px">${part.map((r, i) => row(r, from + i)).join('')}</div></div>` : '';
+  return `${myBox}<div class="doc" style="margin:0"><div class="bd" style="padding:4px 16px">${rows.slice(0, 10).map((r, i) => row(r, i + 1)).join('')}</div></div>${rows.length > 10 ? adSlot('rank') : ''}${box(rows.slice(10), 11)}
+    <p class="faint" style="margin:10px 4px 0">상위 100명 · 5분마다 새로 고쳐요. 호봉 = 커리어 한 판 20~65 + 사격장 한 판 10~40</p>`;
+}
+
 function viewMine(): string {
   const prof = load('profile', getProfile);
   const runs = load('mine', myRuns);
@@ -242,6 +269,7 @@ export function viewRoute(r: NonNullable<Route>): string {
   if (r.name === 'contest') return viewContest();
   if (r.name === 'person') return viewPerson(r.id);
   if (r.name === 'login') return viewLogin();
+  if (r.name === 'hobong') return `<div class="page">${header('호봉 순위')}<main class="pad tight" style="padding-top:8px"><p class="sub" style="margin:0 4px 12px">커리어 · 사격장에서 쌓은 경험치 순이에요. 진급 판정과는 상관없어요</p>${viewHobong()}</main><div class="bar"><button class="btn" data-act="route-home">게임으로</button></div></div>`;
   if (r.name === 'team-form') return viewTeamForm();
   if (r.name === 'award') { const c = load(`grp:${r.code}`, () => getCohort(r.code)); return viewAward(r.code, r.week, c.state === 'ok' ? c.data : null); }
   return viewRank();
