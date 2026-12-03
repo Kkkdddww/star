@@ -229,6 +229,7 @@
 - `src/ui/range.ts`: 로비 사격장(타일 3 + 오늘의 사격 문서 + 특등사수 시험), 사격 화면(#sGame을 body에 붙여 엔진이 혼자 그림), 결과 통지서(등급 도장 · 거리별 명중 · 통제관 의견 · 호봉 경험치), 사격 순위(일간 · 주간 · 연속). 영점 · 최고 기록은 기기(`malttuk-saro-v1`). main.ts: 로비 `.seg` 전환(`malttuk-lobby-sec`), `rg-*` act는 handleRange로, 약장 도감에 사격 휘장 줄.
 - CSS: 사로 사격 화면 CSS를 `#sGame` 아래로만 묶어 template에 추가(.chip · .seg 등 말뚝 클래스와 충돌 방지).
 - 서버 `sql/2026-12-02_v3.5_saro.sql`: saro_runs + saro_start · saro_submit · saro_board · saro_today, profiles에 saro_best_range · saro_best_streak · saro_exam. 서버가 명중 · 점수 · 경험치를 계산하고 이상 기록(반응 0.25초 미만, 25초 안 제출, 21발, 두 번 제출, 연속사격 빗나간 뒤 계속)을 막음. 호봉 경험치 = 측정 10 + 명중 + 등급(특등 10 · 1급 5 · 2급 2), 오늘의 사격 첫 판 +10, 연속 5 + 연속 수(최대 30), 일반 · 연속은 하루 5판까지. 시험은 3호봉(xp 415)부터. 로컬 Postgres 16에서 시나리오 전부 확인.
+- 호봉 순위: 랭킹 탭에 '호봉'(profiles.xp 내림차순 상위 100, 5분 기기 보관, 내 순위 = xp가 더 큰 사람 수 + 1 · count 헤더). 서버 SQL 필요 없음. 탭 이름 '오늘의 기수' → '오늘'(5칸이라 좁아서).
 - SQL 전에는 rpc가 PGRST202 → SaroMissing: 오늘의 사격 · 시험은 막고, 일반 · 연속은 기록 없이 연습.
 
 ## v3.4.2 · 보직 사건 (2026-11-16, 정식)

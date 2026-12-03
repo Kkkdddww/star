@@ -6,7 +6,7 @@ import { ASSIGNMENTS, ORIGIN, RANKS } from '../data/config';
 import { RIBBONS, type Earned } from '../engine/meta';
 import { ro } from '../engine/text';
 import type { Rank } from '../engine/types';
-import { getCohort, dailyChoiceStats, dailyCount, dailyPlace, dailyRanking, getProfile, getRun, myId, myRuns, nicknameProblem, ranking, recentRuns, seasonRanking, SEASON2_FROM, saveProfile, today, type RunRow } from '../net/api';
+import { getCohort, hobongRanking, hobongPlace, myStatsCached, type HobongRow, dailyChoiceStats, dailyCount, dailyPlace, dailyRanking, getProfile, getRun, myId, myRuns, nicknameProblem, ranking, recentRuns, seasonRanking, SEASON2_FROM, saveProfile, today, type RunRow } from '../net/api';
 import { CHOICE_BY_ID } from '../data/choices';
 import { deskText } from '../engine/choice';
 import { insignia } from './insignia';
@@ -15,6 +15,7 @@ import { viewGroup, viewGroupHub, viewGuestbook } from './group';
 import { viewPerson } from './person';
 import { viewLogin } from './login';
 import { forgetPeople, hobongTag, nameOf, teamTag, viewAward, viewContest, viewTeamForm } from './contest';
+import { hobongOf } from '../engine/hobong';
 import { ribbonRack } from './ribbon';
 
 export interface CardData {
@@ -106,7 +107,7 @@ export function load<T>(key: string, f: () => Promise<T>): Load<T> {
 export function invalidate(prefix = '') { for (const k of [...cache.keys()]) if (k.startsWith(prefix)) cache.delete(k); }
 
 export let lastCard: CardData | null = null;
-export const rk = { tab: 'top' as 'daily' | 'hq' | 'top' | 'mine', day: 0, origin: null as string | null, nick: '', nickMsg: '' };
+export const rk = { tab: 'top' as 'daily' | 'hq' | 'top' | 'hobong' | 'mine', day: 0, origin: null as string | null, nick: '', nickMsg: '' };
 
 export const loadingBox = '<div class="doc"><div class="bd" style="padding-top:22px"><p class="sub">불러오는 중이에요…</p></div></div>';
 export const errorBox = (m: string) => `<div class="doc"><div class="bd" style="padding-top:22px"><p class="sub">${esc(m)}</p><p class="faint" style="margin-top:6px">인터넷 연결을 확인하고 다시 열어 주세요.</p></div></div>`;
@@ -142,9 +143,10 @@ function viewRank(): string {
   if (rk.tab !== 'top' && rk.day < 0) rk.day = 0;
   const season = rk.day === -1 ? 2 : rk.day === -2 ? 1 : null;
   const date = today(Math.max(0, rk.day));
-  const tabs = `<div class="seg">${([['daily', '오늘의 기수'], ['top', '명예의 전당'], ['hq', '사령부'], ['mine', '나의 기록']] as const).map(([k, l]) => `<button class="${rk.tab === k ? 'on' : ''}" data-act="rank-tab" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const tabs = `<div class="seg">${([['daily', '오늘'], ['top', '명예의 전당'], ['hq', '사령부'], ['hobong', '호봉'], ['mine', '내 기록']] as const).map(([k, l]) => `<button class="${rk.tab === k ? 'on' : ''}" data-act="rank-tab" data-v="${k}">${l}</button>`).join('')}</div>`;
   let body = '';
   if (rk.tab === 'mine') body = viewMine();
+  else if (rk.tab === 'hobong') body = viewHobong();
   else {
     const days = Array.from({ length: 7 }, (_, i) => i);
     const seasonOpts = rk.tab === 'top' ? `<option value="-1" ${rk.day === -1 ? 'selected' : ''}>시즌 2 전체 · ${SEASON2_FROM.slice(5).replace('-', '.')}~</option><option value="-2" ${rk.day === -2 ? 'selected' : ''}>시즌 1 전체 · 보관</option>` : '';
@@ -172,9 +174,34 @@ function viewRank(): string {
     body = `${ctrl}${chips}${note}${list}`;
   }
   return `<div class="page">${header('랭킹')}<main class="pad tight" style="padding-top:8px">
-    <p class="sub" style="margin:0 4px 12px">${rk.tab === 'daily' ? '같은 날 같은 출발선 · 최종 계급 → 명예 점수 → 복무 기간 짧은 순' : '자유 플레이 · 최종 계급 → 명예 점수 → 복무 기간 짧은 순'}</p>
+    <p class="sub" style="margin:0 4px 12px">${rk.tab === 'hobong' ? '커리어 · 사격장에서 쌓은 경험치 순 · 판정과는 상관없어요' : rk.tab === 'daily' ? '같은 날 같은 출발선 · 최종 계급 → 명예 점수 → 복무 기간 짧은 순' : '자유 플레이 · 최종 계급 → 명예 점수 → 복무 기간 짧은 순'}</p>
     ${tabs}${body}</main>
     <div class="bar"><button class="btn" data-act="route-home">게임으로</button></div></div>`;
+}
+
+/** v3.5 호봉 순위: 누적 경험치(커리어 + 사격장) 순 */
+function viewHobong(): string {
+  const st = load('hobong:100', () => hobongRanking(100));
+  const me = myId();
+  const prof = me ? load(`person:stats:${me}`, () => myStatsCached(me).catch(() => null)) : null;
+  const myXp = prof?.state === 'ok' && prof.data ? prof.data.xp : 0;
+  const place = myXp > 0 ? load(`hobong:place:${myXp}`, () => hobongPlace(myXp)) : null;
+  if (st.state === 'loading') return loadingBox;
+  if (st.state === 'error') return errorBox(st.msg);
+  if (!st.data.length) return '<div class="doc" style="margin:0"><div class="bd" style="padding-top:22px"><p class="sub">아직 호봉 기록이 없어요</p></div></div>';
+  const row = (r: HobongRow, n: number) => {
+    const mine = r.id === me;
+    const h = hobongOf(r.xp);
+    return `<button class="rrow ${mine ? 'me' : ''}" data-act="open-person" data-v="${r.id}"><span class="no">${n}</span><span class="g"><b>${esc(nameOf(r.id, r.nickname ?? ''))}${teamTag(r.id)}${r.saro_exam ? ' <span class="chip">명사수</span>' : ''}${mine ? ' <span class="chip on">나</span>' : ''}</b><span>경험치 ${r.xp.toLocaleString('ko-KR')}${typeof r.runs_n === 'number' ? ` · 커리어 ${r.runs_n}판` : ''}</span></span><span class="rv">${h.level}호봉</span></button>`;
+  };
+  const inTop = st.data.findIndex((r) => r.id === me);
+  const myBox = myXp > 0 && inTop < 0
+    ? `<div class="doc" style="margin:0 0 10px"><div class="bd"><div class="kv"><span>내 호봉</span><b>${hobongOf(myXp).level}호봉 · 경험치 ${myXp.toLocaleString('ko-KR')}</b></div><div class="kv"><span>내 순위</span><b class="olive">${place?.state === 'ok' ? `${place.data.total.toLocaleString('ko-KR')}명 중 ${place.data.place.toLocaleString('ko-KR')}위` : '불러오는 중이에요…'}</b></div></div></div>`
+    : '';
+  const rows = st.data;
+  const box = (part: HobongRow[], from: number) => part.length ? `<div class="doc" style="margin:10px 0 0"><div class="bd" style="padding:4px 16px">${part.map((r, i) => row(r, from + i)).join('')}</div></div>` : '';
+  return `${myBox}<div class="doc" style="margin:0"><div class="bd" style="padding:4px 16px">${rows.slice(0, 10).map((r, i) => row(r, i + 1)).join('')}</div></div>${rows.length > 10 ? adSlot('rank') : ''}${box(rows.slice(10), 11)}
+    <p class="faint" style="margin:10px 4px 0">상위 100명 · 5분마다 새로 고쳐요. 호봉 = 커리어 한 판 20~65 + 사격장 한 판 10~40</p>`;
 }
 
 function viewMine(): string {
