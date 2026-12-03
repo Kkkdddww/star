@@ -1045,7 +1045,7 @@ function viewPromotion(r: YearReport): string {
   const names = [
     ...p.peers.filter((x) => x.selected).map((x) => ({ name: x.name, score: x.score, tag: x.rival ? '라이벌' : '동기', me: false })),
     ...(p.selected ? [{ name: me.name, score: p.score, tag: '나', me: true }] : []),
-    ...(p.othersPicked ?? []).map((x) => ({ name: x.name, score: x.score, tag: x.gap < 0 ? `${-x.gap}기 선배` : `${x.gap}기 후배`, me: false })),
+    ...(p.othersPicked ?? []).map((x) => ({ name: x.name, score: x.score, tag: x.gap < 0 ? `${-x.gap}기 선배` : x.gap === 0 ? '같은 기수' : `${x.gap}기 후배`, me: false })),
   ].sort((a, b) => b.score - a.score);
   const SHOW = 10;
   const shown = names.slice(0, SHOW);

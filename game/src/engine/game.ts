@@ -163,7 +163,7 @@ export function advanceYear(state: GameState, focus: [StatKey, StatKey]): { next
       const result: PromotionResult = {
         from: rank, to: r.to, attempt, tries, selected, score: meCand.score, cut: r.cut,
         candidates: r.scored.length + r.others, selectedCount: r.selectedIds.size + r.othersSelected, others: r.others, breakdown: meCand.breakdown, weakest: weakest(me),
-        othersPicked: r.othersPicked.map((sc, i) => { const k = createRng(s.seed * 31 + s.year * 7 + RANKS.indexOf(rank) * 101 + i); return { name: k.pick(SURNAMES) + k.pick(GIVEN_NAMES), gap: k.int(-3, 3) || 1, score: sc }; }),
+        othersPicked: r.othersPicked.map((sc, i) => { const k = createRng(s.seed * 31 + s.year * 7 + RANKS.indexOf(rank) * 101 + i); return { name: k.pick(SURNAMES) + k.pick(GIVEN_NAMES), gap: k.next() < 0.5 ? 0 : -k.int(1, 2), score: sc }; }),
         peers: r.scored.filter((c) => c.o !== me).map((c) => ({ name: c.o.name, origin: c.o.origin, selected: r.selectedIds.has(c.o.id), score: c.score, rival: c.o.id === rivalId })),
       };
       report.promotion = result;

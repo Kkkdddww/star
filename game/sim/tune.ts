@@ -1,6 +1,7 @@
 // v3.3.4 진급 비율 맞추기: 계급별 도달 수와 조건부 비율(준장→중장+, 중장→대장)
 // 실행: npx tsx sim/tune.ts [판 수] [잠재력 mix|S|A|B|C] [봇 best|mid|rand]  (VM_ADD=… 로 다른 기수 평균 비교)
 if ((process as any).env.VM) (globalThis as any).__VM = JSON.parse((process as any).env.VM);
+if ((process as any).env.VSPREAD) (globalThis as any).__VSPREAD = Number((process as any).env.VSPREAD);
 if ((process as any).env.VM_ADD) (globalThis as any).__VM_ADD = Number((process as any).env.VM_ADD);
 import { CHOICE_BY_ID } from '../src/data/choices';
 import { RANKS } from '../src/data/config';
